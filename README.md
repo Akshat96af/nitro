@@ -121,7 +121,7 @@ cd nitro
 
 ## License
 
-[MIT](LICENSE) © 2027 Akshat Joshi
+[MIT](LICENSE) © 2027 Akshat96af
 
 <div align="center"><br>
 
