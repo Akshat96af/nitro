@@ -6,7 +6,7 @@
 
 **RAM cleaner &nbsp;·&nbsp; battery saver, silent &amp; performance power modes &nbsp;·&nbsp; safe disk cleanup &nbsp;·&nbsp; live CPU, RAM &amp; temperature monitor**
 
-One 155 KB exe. No installer, no ads, no account, no telemetry, no internet access at all.
+A single 155 KB exe with no installer, ads, account or telemetry. It never goes online.
 
 <a href="https://github.com/Akshat96af/nitro/releases/latest"><img src="https://img.shields.io/github/v/release/Akshat96af/nitro?style=for-the-badge&label=download&color=D71921&labelColor=000000" alt="Download the latest Nitro release"></a>
 <img src="https://img.shields.io/badge/Windows-10%20%7C%2011-000000?style=for-the-badge&logo=windows&logoColor=white" alt="Windows 10 and 11">
@@ -14,7 +14,7 @@ One 155 KB exe. No installer, no ads, no account, no telemetry, no internet acce
 <img src="https://img.shields.io/badge/license-MIT-000000?style=for-the-badge" alt="MIT license">
 <a href="https://github.com/Akshat96af/nitro/stargazers"><img src="https://img.shields.io/github/stars/Akshat96af/nitro?style=for-the-badge&color=000000&labelColor=1C1C1C" alt="GitHub stars"></a>
 
-[**Download**](https://github.com/Akshat96af/nitro/releases/latest) &nbsp;·&nbsp; [Features](#features) &nbsp;·&nbsp; [Screenshots](#screenshots) &nbsp;·&nbsp; [Safety](#safety) &nbsp;·&nbsp; [Build from source](#build-from-source)
+[**Download**](https://github.com/Akshat96af/nitro/releases/latest) &nbsp;·&nbsp; [Features](#features) &nbsp;·&nbsp; [Screenshots](#screenshots) &nbsp;·&nbsp; [Build from source](#build-from-source)
 
 </div>
 
@@ -27,7 +27,7 @@ One 155 KB exe. No installer, no ads, no account, no telemetry, no internet acce
 </tr>
 </table>
 
-Nitro is a lightweight, open-source **Windows optimizer** for laptops. It switches **power modes** in one click, **frees RAM** and pauses background apps before a game or heavy work, and **cleans junk files** from your C: drive without ever going near your own files. Everything lives in one black window drawn as a dot-matrix display, with every value lit dot by dot.
+Nitro is a lightweight, open-source Windows optimizer for laptops. It switches power modes in one click, frees RAM and pauses background apps before a game or heavy work, and cleans junk files from your C: drive while leaving your own files alone. The whole app is one black window styled like a dot-matrix display.
 
 ## Features
 
@@ -45,34 +45,34 @@ Each mode is a real Windows power plan (`Nitro - Battery`, `Nitro - Silent`, `Ni
 
 ### Optimize: free RAM and pause background apps
 
-One click before a game, a render or a long compile:
+Press it before a game or a long compile:
 
-- **Memory cleaner**: trims RAM held by idle apps, clears the standby list (cached files), modified page list, system file cache and registry cache, merges duplicate memory pages, and writes pending drive data to disk.
-- **Pauses background services until restart**: Windows Search indexing, SysMain (app preloading), Windows telemetry and OEM helpers such as HP Analytics. They are stopped, never disabled; a restart brings them back.
-- **Closes tray apps you choose**, plus any app you list in Settings (e.g. Chrome, Discord).
+- Cleans memory: trims RAM held by idle apps, clears the standby list (cached files), the modified page list, the system file cache and the registry cache, merges duplicate memory pages, and writes pending drive data to disk.
+- Pauses background services until restart: Windows Search indexing, SysMain (app preloading), Windows telemetry and OEM helpers such as HP Analytics. They are stopped, never disabled, so a restart brings them back.
+- Closes the tray apps you tick, plus any app you list in Settings (e.g. Chrome, Discord).
 
 ### Clean Storage: safe disk cleanup
 
-Scans first, deletes nothing until you say so, and shows every place **biggest first** so you can untick anything:
+Nitro scans first and lists every place biggest first. Untick what you want to keep; nothing is deleted until you press Delete. It looks at:
 
 - Your temp files and Windows temp files (older than a day)
 - Windows Update downloads, update logs and trace logs, DISM and setup logs
 - Error reports, crash dumps and minidumps, thumbnail cache
 - Old Windows update versions (Windows' own component cleanup)
 
-**Downloads and the Recycle Bin are optional places**: hidden until you press *Show optional*, never ticked for you, and deleted only after a separate *Delete forever* confirmation.
+Downloads and the Recycle Bin are optional. They stay hidden until you press *Show optional*, are never ticked for you, and need a separate *Delete forever* confirmation.
 
 ### Live CPU, RAM and temperature monitor
 
 <img src="assets/meters.svg" width="100%" alt="Live CPU usage, RAM usage and CPU temperature meters as dot-matrix readouts">
 
-Three dot readouts under the jobs, updated every second, red when CPU or RAM passes 90% or the temperature passes 85 °C. The line under the mode name cycles live facts every 4 s (free RAM, CPU clock speed, free space on C:, battery, uptime, process count) and turns into a short step-by-step log while a job runs.
+Three dot readouts sit under the jobs and update every second. They turn red when CPU or RAM passes 90% or the temperature passes 85 °C. The line under the mode name cycles live facts every 4 s (free RAM, CPU clock speed, free space on C:, battery, uptime, process count) and turns into a short step-by-step log while a job runs.
 
-### Built to stay out of the way
+### Lightweight
 
-- **155 KB**, a single exe, starts in under half a second.
-- About **1% of one CPU core** at rest: frames are timed to the display and stop when nothing moves.
-- Keyboard friendly: Tab, Enter, Esc. Respects Windows *Animation effects*: turn them off and everything simply appears.
+- One 155 KB exe that opens in under half a second.
+- Uses about 1% of one CPU core at rest, because it only redraws when something moves.
+- Works from the keyboard (Tab, Enter, Esc). If you turn off Windows *Animation effects*, the animations are skipped too.
 
 ## Screenshots
 
@@ -99,25 +99,9 @@ Three dot readouts under the jobs, updated every second, red when CPU or RAM pas
 
 Settings and the log live in `%APPDATA%\Nitro`.
 
-## Safety
-
-Nitro is built around what it must **never** do. These rules are checked by its own self-test:
-
-- Never deletes anything in **Downloads** unless you show optional places, tick it and confirm.
-- Never deletes a file that appeared or changed after the scan, or one in use.
-- Never follows junctions or symlinks out of a folder it cleans, and refuses drive roots and the Windows folder.
-- Never closes Windows or antivirus processes.
-- Never changes your screen-off, sleep, lid, battery or brightness settings.
-- Never connects to the internet.
-
-```powershell
-.\Nitro.exe /selftest   # safety checks, results in %APPDATA%\Nitro\selftest.txt
-.\Nitro.exe /scan       # sizes only, deletes nothing, results in %APPDATA%\Nitro\log.txt
-```
-
 ## Build from source
 
-No Visual Studio, no SDK, no NuGet. The C# compiler that ships with Windows is enough:
+You don't need Visual Studio, an SDK or NuGet. The C# compiler that ships with Windows is enough:
 
 ```powershell
 git clone https://github.com/Akshat96af/nitro.git
@@ -125,7 +109,7 @@ cd nitro
 .\build.cmd
 ```
 
-`build.cmd` compiles `Nitro.cs` (one file, C# 5, WinForms, drawn entirely by hand) into `Nitro.exe` with the admin manifest and the icon.
+`build.cmd` compiles `Nitro.cs` (one C# 5 file, WinForms with a custom-drawn UI) into `Nitro.exe` with the admin manifest and the icon.
 
 ## FAQ
 
@@ -135,16 +119,12 @@ cd nitro
 
 **Will it break Windows?** Services are paused only until the next restart, power plans are ordinary Windows plans you can switch back from in Settings, and cleanup only touches caches, logs and temp files Windows recreates.
 
-## Credits
-
-The memory areas Nitro cleans follow the defaults of [WinMemoryCleaner](https://github.com/IgorMundstein/WinMemoryCleaner) by Igor Mundstein.
-
 ## License
 
 [MIT](LICENSE) © 2027 Akshat Joshi
 
 <div align="center"><br>
 
-If Nitro made your laptop quieter, cooler or faster, a **star** helps other people find it.
+If Nitro made your laptop quieter or faster, a star helps other people find it.
 
 </div>
