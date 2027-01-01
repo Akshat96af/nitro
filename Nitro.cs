@@ -1743,7 +1743,7 @@ class CleanView : View
     readonly List<Target> all; readonly FilesView files;
     readonly Dots total = new Dots(6, 89) { X = 32, Y = 108 };
     readonly Scroller list = new Scroller { R = new Rectangle(32, 196, 536, AppForm.H - 88 - 196) };
-    volatile bool scanning; volatile int scanDone; volatile string scanLabel = ""; int scanId; bool showOptional, revealOptional;
+    volatile bool scanning; volatile string scanLabel = ""; int scanId; bool showOptional, revealOptional;
     static readonly object Gate = new object();
     const int RowH = 60, HeadH = 44;
 
@@ -1760,8 +1760,9 @@ class CleanView : View
     void Scan()
     {
         if (scanning) return;
-        scanning = true; scanDone = 0; list.Reset(); int id = ++scanId;
-        total.Progress(0, "0%", Theme.Ink);
+        scanning = true; list.Reset(); int id = ++scanId;
+        foreach (var t in all) t.Bytes = t.Count = 0; // a rescan counts up from zero too
+        total.Progress(-1, Theme.Bytes(0), Theme.Ink);
         new Thread(() =>
         {
             lock (Gate)
@@ -1769,7 +1770,6 @@ class CleanView : View
                 {
                     scanLabel = t.Label;
                     try { Tasks.Find(t); } catch (Exception ex) { t.Error = ex.Message; }
-                    scanDone++;
                 }
             App.Post(() => { if (id != scanId) return; scanning = false; Totals(App.Now, 700); });
         }) { IsBackground = true }.Start();
@@ -1806,7 +1806,7 @@ class CleanView : View
     public override void Paint(Graphics g, double now)
     {
         DotFont.Draw(g, "CLEAN STORAGE", 32, 64, 4, Theme.Ink);
-        if (scanning) { double f = all.Count == 0 ? 1 : (double)scanDone / all.Count; total.Progress(f, (int)(f * 100) + "%", Theme.Ink); }
+        if (scanning) total.Progress(-1, Theme.Bytes(Picked.Sum(t => t.Bytes)), Theme.Ink); // how long a scan takes is unknown, so the readout counts what's found, like Delete below
         total.Paint(g, now, App, double.NaN);
         Theme.Write(g, CaptionText(), Theme.Small, new Rectangle(32, 164, 390, 16), Theme.Muted, TextFormatFlags.EndEllipsis);
         App.Link(g, "optional", showOptional ? "Hide optional" : "Show optional", 568, 164, true, !scanning, () => SetOptional(!showOptional));
