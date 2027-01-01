@@ -1,7 +1,7 @@
 // Nitro: a dot-matrix PC optimizer for Windows 10/11 laptops (built and tuned on an HP Pavilion 14, i5-1035G1).
 //   Power mode    : Battery / Silent / Performance - three power plans, like laptop makers' own apps.
 //   Optimize      : memory cleanup + pause background services and apps (before a game or heavy work).
-//   Clean Storage : temp files, Windows Update leftovers, logs, crash dumps, caches on C:. Downloads and the Recycle Bin
+//   Clean Storage : temp files, Windows Update leftovers, logs, crash dumps, browser and other caches on C:. Downloads and the Recycle Bin
 //                   only as optional places: hidden until asked, never pre-ticked, deleted only after a confirmation.
 // Memory calls follow WinMemoryCleaner 3.0.8 (Igor Mundstein, GPL-3.0) - same default areas:
 //   working sets, modified page list, standby list, combined page list, system file cache, modified file cache, registry cache.
@@ -39,10 +39,12 @@ class Target
     public Action<List<string>> Before;           // e.g. stop Windows Update first
     public Action<Target> Measure;                // places without a file list (Recycle Bin)
     public Action<List<string>> Act;              // places Windows cleans itself (DISM, Recycle Bin)
+    public string[] Also;                         // more folders cleaned the same way as Dir (a browser's profiles)
+    public Func<string> Busy;                     // a reason to leave it alone right now (its browser is open), or null
     public Option Owner; public bool Picked;
     public List<FileInfo> Files = new List<FileInfo>(); public List<string> Dirs = new List<string>();
     public long Bytes, Count, Freed; public int Deleted, Kept; public string Error;
-    public string Where { get { return Dir == null ? Note : Pattern == "*" ? Dir.TrimEnd('\\') : Path.Combine(Dir, Pattern); } }
+    public string Where { get { return Note ?? (Pattern == "*" ? Dir.TrimEnd('\\') : Path.Combine(Dir, Pattern)); } }
     public bool Worth { get { return Error != null || Act != null && Measure == null || Bytes > 0 || Count > 0; } }
 }
 
@@ -422,8 +424,14 @@ static class Tasks
     public static void Find(Target t)
     {
         t.Files.Clear(); t.Dirs.Clear(); t.Bytes = t.Count = 0; t.Error = null;
+        string busy = t.Busy != null ? t.Busy() : null; if (busy != null) throw new Exception(busy);
         if (t.Dir == null) { if (t.Measure != null) t.Measure(t); return; }
-        string dir = Norm(t.Dir), pattern = t.Pattern;
+        foreach (var d in new[] { t.Dir }.Concat(t.Also ?? new string[0])) FindIn(t, d);
+        t.Count = t.Files.Count;
+    }
+    static void FindIn(Target t, string root)
+    {
+        string dir = Norm(root), pattern = t.Pattern;
         bool everything = pattern == "*";
         bool downloadsPlace = t.AllowDownloads && t.Optional && string.Equals(dir, Downloads, StringComparison.OrdinalIgnoreCase);
         if (!downloadsPlace && (IsInside(dir, Downloads) || IsInside(Downloads, dir))) throw new Exception("Refusing to touch Downloads (" + dir + ").");
@@ -456,7 +464,6 @@ static class Tasks
                 stack.Push(s);
             }
         }
-        t.Count = t.Files.Count;
     }
 
     // Deletes exactly the files Find listed, and only those unchanged since then. Files in use are kept.
@@ -466,6 +473,7 @@ static class Tasks
         t.Freed = 0; t.Deleted = t.Kept = 0;
         if (t.Act != null) { t.Act(log); t.Freed = t.Bytes; return; }
         if (t.Files.Count == 0) return;
+        string busy = t.Busy != null ? t.Busy() : null; if (busy != null) throw new Exception(busy); // opened since the scan
         if (t.Before != null) t.Before(log);
         long n = 0;
         foreach (var f in t.Files)
@@ -522,6 +530,23 @@ static class Tasks
         return o;
     }
     static Target At(string label, string dir, string pattern, double minAge) { return new Target { Label = label, Dir = dir, Pattern = pattern, MinAge = minAge }; }
+    static string[] Subdirs(string dir) { try { return Directory.Exists(dir) ? Directory.GetDirectories(dir) : new string[0]; } catch { return new string[0]; } }
+
+    // A browser rewrites its cache while a window is open, so it is left alone until closed. Its background helpers don't count.
+    static Target Browser(string name, string process, string[] dirs, int profiles)
+    {
+        return new Target
+        {
+            Label = name + " cache", Dir = dirs[0], Also = dirs.Skip(1).ToArray(),
+            Note = (profiles == 1 ? "1 profile" : profiles + " profiles") + "  \u00B7  you stay signed in",
+            Busy = () => HasWindow(process) ? name + " is open. Close it first." : null
+        };
+    }
+    public static bool HasWindow(string process)
+    {
+        var all = Process.GetProcessesByName(process);
+        try { return all.Any(p => p.MainWindowHandle != IntPtr.Zero); } finally { foreach (var p in all) p.Dispose(); }
+    }
 
     // Background services safe to pause before a game. Windows starts them again at the next restart.
     static readonly string[][] Services = {
@@ -595,6 +620,18 @@ static class Tasks
             Label = "Old Windows update versions", Note = "Windows removes these itself. Takes several minutes.",
             Act = l => { Run("dism.exe", "/Online /Cleanup-Image /StartComponentCleanup /Quiet /NoRestart", 3010); l.Add("Removed old Windows update versions."); }
         }));
+        // ---- Browser caches: copies of pages kept to load them faster. Only cache folders: cookies, passwords and history stay ----
+        foreach (var b in new[] {
+            new[] { "chrome", "Chrome", "chrome", @"Google\Chrome\User Data" }, new[] { "edge", "Edge", "msedge", @"Microsoft\Edge\User Data" },
+            new[] { "brave", "Brave", "brave", @"BraveSoftware\Brave-Browser\User Data" } })
+        {
+            var profiles = Subdirs(Path.Combine(Local, b[3])).Where(p => File.Exists(Path.Combine(p, "Preferences"))).ToList();
+            var dirs = profiles.SelectMany(p => new[] { "Cache", "Code Cache", "GPUCache" }.Select(c => Path.Combine(p, c))).ToArray();
+            if (dirs.Length > 0) o.Add(Storage("disk." + b[0], "Storage: " + b[1] + " cache (keeps logins and history)", true, Browser(b[1], b[2], dirs, profiles.Count(p => Path.GetFileName(p) != "System Profile"))));
+        }
+        var fox = Subdirs(Path.Combine(Local, @"Mozilla\Firefox\Profiles")).Select(p => Path.Combine(p, "cache2")).ToArray();
+        if (fox.Length > 0) o.Add(Storage("disk.firefox", "Storage: Firefox cache (keeps logins and history)", true, Browser("Firefox", "firefox", fox, fox.Length)));
+
         // ---- Optional: may hold the owner's own files. Hidden until "Show optional", never pre-ticked, confirmed before deleting ----
         o.Add(Storage("disk.downloads", "Optional: every file in Downloads (permanent)", false,
             new Target { Label = "Downloads, every file", Dir = Downloads, MinAge = 0, Optional = true, AllowDownloads = true }));
@@ -1888,7 +1925,7 @@ class CleanView : View
         AppForm.Check(g, new RectangleF(x + 4.5f, y + 13.5f, 18, 18), t.Picked, h, enabled);
         int textW = w - 34 - right - link - 8, rx = x + w - link - right;
         Theme.Write(g, t.Label, Theme.Title, new Rectangle(x + 34, y + 11, textW, 22), on ? Theme.Ink : Theme.Muted, TextFormatFlags.EndEllipsis);
-        Theme.Write(g, t.Error ?? t.Where, Theme.Small, new Rectangle(x + 34, y + 35, textW, 18), Theme.Muted, t.Dir != null && enabled ? TextFormatFlags.PathEllipsis : TextFormatFlags.EndEllipsis);
+        Theme.Write(g, t.Error ?? t.Where, Theme.Small, new Rectangle(x + 34, y + 35, textW, 18), Theme.Muted, t.Dir != null && t.Note == null && enabled ? TextFormatFlags.PathEllipsis : TextFormatFlags.EndEllipsis);
         Theme.Write(g, !enabled ? "Skipped" : sized ? Theme.Bytes(t.Bytes) : "", Theme.Amount, new Rectangle(rx, y + 11, right - 4, 22), on ? Theme.Ink : Theme.Muted, TextFormatFlags.Right);
         Theme.Write(g, sized ? t.Count.ToString("N0") + (t.Dir == null ? (t.Count == 1 ? " item" : " items") : t.Count == 1 ? " file" : " files") : "", Theme.Small, new Rectangle(rx, y + 35, right - 4, 18), Theme.Muted, TextFormatFlags.Right);
         var vis = RectangleF.Intersect(new RectangleF(x, y, w, RowH), list.R);
@@ -2132,6 +2169,18 @@ static class Program
             var et = new Target { Label = "test", Dir = Path.Combine(root, "ext"), Pattern = "*.log" }; Tasks.Find(et);
             check(et.Count == 1 && et.Files[0].Name == "a.log", "*.log matches only .log files");
 
+            // More than one folder per place (a browser's profiles), each held to the same rules; an open browser is left alone.
+            Directory.CreateDirectory(Path.Combine(root, @"p2\Cache"));
+            { string p = Path.Combine(root, @"p2\Cache\c.bin"); File.WriteAllText(p, "x"); File.SetLastWriteTime(p, old); }
+            var mt = new Target { Label = "test", Dir = Path.Combine(root, "ext"), Also = new[] { Path.Combine(root, @"p2\Cache") } }; Tasks.Find(mt);
+            check(mt.Count == 3 && mt.Files.Any(f => f.Name == "c.bin"), "a place with several folders scans them all");
+            check(findRefused(new Target { Label = "t", Dir = Path.Combine(root, "ext"), Also = new[] { Tasks.Downloads } }), "an extra folder inside Downloads is refused too");
+            var bt = new Target { Label = "t", Dir = Path.Combine(root, "ext"), Busy = () => "open" };
+            check(findRefused(bt) && bt.Files.Count == 0, "a busy place (browser open) lists nothing");
+            bt.Files.Add(new FileInfo(Path.Combine(root, @"ext\a.log")));
+            check(((Func<bool>)(() => { try { Tasks.Delete(bt, log); return false; } catch { return true; } }))() && File.Exists(Path.Combine(root, @"ext\a.log")), "a place that became busy after the scan deletes nothing");
+
+
             var opts = Tasks.All();
             check(opts.Select(o => o.Key).Distinct().Count() == opts.Count, "option keys unique");
             check(opts.Where(o => o.IsStorage).All(o => o.Targets.Count > 0 && o.Targets.All(t => t.Owner == o)), "every storage option lists its places");
@@ -2142,6 +2191,9 @@ static class Program
                 .All(t => { try { Tasks.Find(t); return !t.Files.Any(f => f.FullName.StartsWith(Tasks.Downloads + "\\", StringComparison.OrdinalIgnoreCase)); } catch { return true; } }),
                 "live scan of C: lists nothing from Downloads");
             check(!opts.Any(o => o.Key.StartsWith("cpu.")), "Optimize does not change the power plan");
+            var caches = opts.Where(o => new[] { "disk.chrome", "disk.edge", "disk.brave", "disk.firefox" }.Contains(o.Key)).SelectMany(o => o.Targets).ToList();
+            check(caches.All(t => t.Busy != null && new[] { t.Dir }.Concat(t.Also).All(d => new[] { "Cache", "Code Cache", "GPUCache", "cache2" }.Contains(Path.GetFileName(d)))),
+                "browser cleanup reaches only cache folders, never cookies, passwords or history (" + string.Join(", ", caches.Select(t => t.Label)) + ")");
 
             var modes = PowerModes.All;
             check(modes.Length == 3 && modes.Select(m => m.Guid).Distinct().Count() == 3, "three modes with their own plan IDs");
