@@ -1520,7 +1520,7 @@ class HomeView : View
     public readonly Dots Big = new Dots(8, 67) { X = 32, Y = 84, PowerAt = 1e9 }, Small = new Dots(4, 134) { X = 32, Y = 164, PowerAt = 1e9 }; // dark until Boot
     public string Caption = ""; public Job Running;
     int mode = -1; double restAt, glintAt = -1e9, nextGlint;
-    const int TrackY = 256, TrackH = 92, RowY = 364, RowH = 116, FootY = 628;
+    const int TrackY = 256, TrackH = 92, RowY = 364, RowH = 80, FootY = 628;
     const double Seg = 536 / 3.0;
     public bool Saved; // Settings changed something: say so on the way back
 
@@ -1695,11 +1695,7 @@ class HomeView : View
         if (App.Motion && watched && now >= nextGlint) { glintAt = now; nextGlint = now + 12000; App.Kick(1100); }
     }
 
-    public void PaintSettingsLink(Graphics g, double now)
-    {
-        App.Link(g, "settings", "Settings", AppForm.W - 100, 18, true, Running == null, () => App.Go(App.SettingsPage, true));
-        App.Link(g, "startup", "Startup apps", AppForm.W - 128 - Theme.Measure("SETTINGS", Theme.Label), 18, true, Running == null, () => App.Go(App.StartupPage, true));
-    }
+    public void PaintSettingsLink(Graphics g, double now) { App.Link(g, "settings", "Settings", AppForm.W - 100, 18, true, Running == null, () => App.Go(App.SettingsPage, true)); }
 
     public override void Paint(Graphics g, double now)
     {
@@ -1716,9 +1712,10 @@ class HomeView : View
         Arrive(g, now, 380, 380, 8, 206, 34, () => Theme.Write(g, Caption, Theme.Body, new Rectangle(32, 214, 536, 18), Theme.Muted, TextFormatFlags.EndEllipsis));
         Arrive(g, now, 440, 420, 14, TrackY - 2, TrackH + 4, () => PaintModes(g, now));
         Arrive(g, now, 520, 420, 16, RowY - 1, RowH + 1, () => Row(g, now, "optimize", "Optimize", "Frees memory, pauses background apps", RowY, StartOptimize));
-        Arrive(g, now, 600, 420, 16, RowY + RowH, RowH, () => Row(g, now, "clean", "Clean Storage", "Scan, check the list, delete", RowY + RowH, () => App.Go(App.Clean, true)));
-        double line = Theme.Out(Intro(now, 680, 420)); // the closing hairline draws itself from the left
-        if (line > 0) using (var p = new Pen(Theme.Hair)) g.DrawLine(p, 32, RowY + 2 * RowH, 32 + (float)(536 * line), RowY + 2 * RowH);
+        Arrive(g, now, 580, 420, 16, RowY + RowH, RowH, () => Row(g, now, "clean", "Clean Storage", "Scan, check the list, delete", RowY + RowH, () => App.Go(App.Clean, true)));
+        Arrive(g, now, 640, 420, 16, RowY + 2 * RowH, RowH, () => Row(g, now, "startup", "Startup Apps", "Choose what opens when Windows starts", RowY + 2 * RowH, () => App.Go(App.StartupPage, true)));
+        double line = Theme.Out(Intro(now, 700, 420)); // the closing hairline draws itself from the left
+        if (line > 0) using (var p = new Pen(Theme.Hair)) g.DrawLine(p, 32, RowY + 3 * RowH, 32 + (float)(536 * line), RowY + 3 * RowH);
         PaintMeters(g, now);
     }
 
@@ -1761,8 +1758,9 @@ class HomeView : View
         double h = App.Tween(id, App.IsHover(id) && enabled, 90), d = App.Tween(id + ".down", App.IsDown(id), 40);
         if (h > 0) using (var b = new SolidBrush(Theme.RowHover)) g.FillRectangle(b, 32, y + 1, (float)(536 * h), RowH - 1); // hover sweeps in from the left
         using (var p = new Pen(Theme.Hair)) g.DrawLine(p, 32, y, 568, y);
-        DotFont.Draw(g, title, 32, y + 30, 4, Theme.Fade(Theme.Ink, enabled || busy));
-        Theme.Write(g, sub, Theme.Body, new Rectangle(32, y + 66, 440, 18), Theme.Fade(Theme.Muted, enabled || busy), TextFormatFlags.EndEllipsis);
+        int top = (RowH - 56) / 2; // 28 px dot title, 8 px gap, 18 px line, centred in the row
+        DotFont.Draw(g, title, 32, y + top, 4, Theme.Fade(Theme.Ink, enabled || busy));
+        Theme.Write(g, sub, Theme.Body, new Rectangle(32, y + top + 36, 440, 18), Theme.Fade(Theme.Muted, enabled || busy), TextFormatFlags.EndEllipsis);
         float r = (float)(22 * (1 + 0.05 * h - 0.07 * d)), cx = 546, cy = y + RowH / 2f;
         Color fill = busy ? Theme.Mix(Theme.DangerDown, Theme.Signal, 0.5 + 0.5 * Math.Sin(now / 260)) : !enabled ? Theme.Fade(Theme.Ink, false) : Theme.Mix(Theme.Ink, Color.White, h);
         if (busy) App.More();
