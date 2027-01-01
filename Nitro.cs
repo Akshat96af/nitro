@@ -975,7 +975,7 @@ abstract class View
 // Smooth scrolling for a list: the wheel sets a target and the list glides to it. Dot column as scrollbar.
 class Scroller
 {
-    public Rectangle R; public double Pos, Target; public int Content; double last, grab;
+    public Rectangle R; public double Pos, Target; public int Content; double grab;
     public double Max { get { return Math.Max(0, Content - R.Height); } }
     public bool Scrolls { get { return Content > R.Height; } }
     public int Inner { get { return R.Width - (Scrolls ? 20 : 0); } } // row width, leaving room for the scrollbar
@@ -983,10 +983,10 @@ class Scroller
     public void By(double d) { Target = Clamp(Target + d); }
     public void Reset() { Pos = Target = 0; }
     public void Reveal(double top, double bottom) { if (top < Target) Target = top; else if (bottom > Target + R.Height) Target = bottom - R.Height; Target = Clamp(Target); }
-    public void Step(double now, AppForm app)
+    public void Step(AppForm app)
     {
-        double dt = Math.Max(0, Math.Min(50, now - last)); last = now; Target = Clamp(Target);
-        if (!app.Motion || Math.Abs(Target - Pos) < 0.5) Pos = Target; else { Pos += (Target - Pos) * (1 - Math.Exp(-dt / 70)); app.More(); }
+        Target = Clamp(Target);
+        if (!app.Motion || Math.Abs(Target - Pos) < 0.5) Pos = Target; else { Pos += (Target - Pos) * (1 - Math.Exp(-app.Dt / 70)); app.More(); }
     }
     public int ScreenY(int contentY) { return R.Y + contentY - (int)Math.Round(Pos); }
     public bool Visible(int contentY, int h) { int y = ScreenY(contentY); return y + h > R.Y && y < R.Bottom; }
@@ -1100,6 +1100,7 @@ class AppForm : Form
         if (WindowState == FormWindowState.Minimized) { running = false; return; }
         paintAt = Thread.VolatileRead(ref flushAt); Invalidate(); Update(); paintAt = double.NaN;
         SyncField();
+        if (Dragging == null) { var p = PointToClient(Cursor.Position); if (ClientRectangle.Contains(p)) Hover(p); } // a list scrolling under a still pointer moves the hover with it
         if (!more && Now >= until) running = false;
     }
     public void More() { more = true; }
@@ -1124,7 +1125,11 @@ class AppForm : Form
     protected override void OnMouseMove(MouseEventArgs e)
     {
         if (Dragging != null) { Dragging.DragTo(e.Y); Kick(); return; }
-        var h = HotAt(e.Location); string id = h != null && h.Enabled ? h.Id : null;
+        Hover(e.Location);
+    }
+    void Hover(Point p)
+    {
+        var h = HotAt(p); string id = h != null && h.Enabled ? h.Id : null;
         if (id != hover) { hover = id; Cursor = id != null ? Cursors.Hand : Cursors.Default; Kick(); }
     }
     protected override void OnMouseLeave(EventArgs e) { if (Dragging == null) { hover = null; Kick(); } base.OnMouseLeave(e); }
@@ -1822,7 +1827,7 @@ class CleanView : View
         var rows = Shown(false); var opt = showOptional ? Shown(true) : new List<Target>();
         list.Content = rows.Count * RowH + (opt.Count > 0 ? HeadH + opt.Count * RowH : 0);
         if (revealOptional) { list.Reveal(rows.Count * RowH, list.Content); revealOptional = false; }
-        list.Step(now, App);
+        list.Step(App);
         var s = g.Save(); g.SetClip(list.R);
         int y = 0;
         foreach (var t in rows) { PaintRow(g, t, y); y += RowH; }
@@ -1931,7 +1936,7 @@ class FilesView : View
         Theme.Write(g, t.Label, Theme.Title, new Rectangle(32, 100, 536, 22), Theme.Ink, TextFormatFlags.EndEllipsis);
         Theme.Write(g, t.Where, Theme.Small, new Rectangle(32, 126, 536, 16), Theme.Muted, TextFormatFlags.PathEllipsis);
         Theme.Write(g, t.Count.ToString("N0") + (t.Count == 1 ? " file, " : " files, ") + Theme.Bytes(t.Bytes) + ". Biggest first.", Theme.Small, new Rectangle(32, 144, 536, 16), Theme.Muted, TextFormatFlags.Left);
-        list.Content = sorted.Count * RowH; list.Step(now, App);
+        list.Content = sorted.Count * RowH; list.Step(App);
         var s = g.Save(); g.SetClip(list.R);
         int first = Math.Max(0, (int)(list.Pos / RowH)), last = Math.Min(sorted.Count, (int)((list.Pos + list.R.Height) / RowH) + 2);
         for (int i = first; i < last; i++)
@@ -1985,7 +1990,7 @@ class SettingsView : View
         DotFont.Draw(g, "SETTINGS", 32, 64, 4, Theme.Ink);
         Theme.Write(g, error ?? "Everything is already set up. Untick anything Nitro should leave alone.", Theme.Body, new Rectangle(32, 100, 536, 18), error != null ? Theme.Ink : Theme.Muted, TextFormatFlags.EndEllipsis);
         int content = 0; foreach (var it in items) content += it is string ? (content == 0 ? 26 : 40) : RowH;
-        list.Content = content; list.Step(now, App);
+        list.Content = content; list.Step(App);
         var s = g.Save(); g.SetClip(list.R);
         int y = 0;
         foreach (var it in items)
