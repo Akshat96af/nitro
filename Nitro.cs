@@ -2131,14 +2131,15 @@ class FilesView : View
     public override bool Wheel(Point p, int delta) { list.By(-delta / 120.0 * 104); return true; }
 }
 
-// Settings: everything starts set up; a tick saves at once. No Save button.
+// Settings: the look first. What Optimize and Clean Storage do is already set up, so it waits folded under Advanced.
+// Every change saves at once; there is no Save button.
 class SettingsView : View
 {
-    readonly List<object> items = new List<object>(); // group name (string) or Option
+    readonly List<object> items = new List<object>(); // Advanced: group name (string) or Option
     readonly Scroller list = new Scroller { R = new Rectangle(32, 132, 536, AppForm.H - 120 - 132) };
     readonly Rectangle box = new Rectangle(32, AppForm.H - 84, 536, 36);
-    string error;
-    const int RowH = 36;
+    string error; bool advanced, reveal;
+    const int RowH = 36, ColourH = 48, HeadH = 40;
 
     static string Group(Option o) { return o.Key.StartsWith("mem.") ? "Memory" : o.IsStorage ? "Clean Storage starts with these ticked" : "Background apps"; }
     public static string Plain(string label)
@@ -2159,38 +2160,33 @@ class SettingsView : View
         f.GotFocus += (s, e) => app.Kick(); f.LostFocus += (s, e) => app.Kick();
     }
     void Save() { try { Settings.Save(App.Opts); error = null; App.Home.Saved = true; } catch (Exception ex) { error = "Could not save settings: " + ex.Message; } App.Kick(); }
-    public override void Enter(bool fresh) { if (fresh) list.Reset(); }
+    public override void Enter(bool fresh) { if (fresh) { list.Reset(); advanced = false; } }
 
     public override void Paint(Graphics g, double now)
     {
         DotFont.Draw(g, "SETTINGS", 32, 64, 4, Theme.Ink);
-        Theme.Write(g, error ?? "Everything is already set up. Untick anything Nitro should leave alone.", Theme.Body, new Rectangle(32, 100, 536, 18), error != null ? Theme.Ink : Theme.Muted, TextFormatFlags.EndEllipsis);
-        int content = 0; foreach (var it in items) content += it is string ? (content == 0 ? 26 : 40) : RowH;
-        list.Content = content; list.Step(App);
+        Theme.Write(g, error ?? "Nitro works as it is. Choose its look here; fine-tune the rest under Advanced.", Theme.Body, new Rectangle(32, 100, 536, 18), error != null ? Theme.Ink : Theme.Muted, TextFormatFlags.EndEllipsis);
+        int adv = 26 + ColourH + RowH; // where the Advanced heading starts
+        list.Content = adv + HeadH + RowH + (advanced ? items.Sum(it => it is string ? HeadH : RowH) : 0);
+        if (reveal) { list.Reveal(adv, adv + list.R.Height); reveal = false; } // opening Advanced brings it to the top
+        list.Step(App);
         var s = g.Save(); g.SetClip(list.R);
         int y = 0;
-        foreach (var it in items)
-        {
-            var o = it as Option; int x = list.R.X, w = list.Inner;
-            if (o == null)
+        Head(g, "General", ref y, 26);
+        Colours(g, y); y += ColourH;
+        Row(g, "set.motion", "Animations", Settings.Animations, y, Theme.Animate ? null : "OFF IN WINDOWS",
+            () => { Settings.Animations = !Settings.Animations; App.Motion = Theme.Animate && Settings.Animations; Save(); });
+        y += RowH;
+        Head(g, "Advanced", ref y, HeadH);
+        Fold(g, y); y += RowH;
+        if (advanced)
+            foreach (var it in items)
             {
-                int hh = y == 0 ? 26 : 40;
-                if (list.Visible(y, hh)) Theme.Write(g, ((string)it).ToUpperInvariant(), Theme.Small, new Rectangle(x, list.ScreenY(y) + hh - 22, w, 16), Theme.Muted, TextFormatFlags.Left);
-                y += hh; continue;
+                var o = it as Option;
+                if (o == null) { Head(g, (string)it, ref y, HeadH); continue; }
+                Row(g, "opt:" + o.Key, Plain(o.Label), o.On, y, null, () => { o.On = !o.On; Save(); });
+                y += RowH;
             }
-            if (list.Visible(y, RowH))
-            {
-                int sy = list.ScreenY(y); string id = "opt:" + o.Key;
-                double h = App.Tween(id, App.IsHover(id), 80);
-                if (h > 0) Theme.Fill(g, Theme.Mix(Theme.Ground, Theme.RowHover, h), new RectangleF(x, sy + 2, w, RowH - 4), 6);
-                AppForm.Check(g, new RectangleF(x + 4.5f, sy + 9, 18, 18), o.On, h, true);
-                Theme.Write(g, Plain(o.Label), Theme.Body14, new Rectangle(x + 34, sy, w - 38, RowH), o.On ? Theme.Ink : Theme.Muted, TextFormatFlags.VerticalCenter | TextFormatFlags.EndEllipsis);
-                var vis = RectangleF.Intersect(new RectangleF(x, sy, w, RowH), list.R);
-                var hot = App.Add(id, vis, () => { o.On = !o.On; Save(); }, !vis.IsEmpty);
-                hot.List = list; hot.ListTop = y; hot.ListBottom = y + RowH;
-            }
-            y += RowH;
-        }
         g.Restore(s);
         list.PaintBar(g, App, "setbar");
         using (var p = new Pen(Theme.Hair)) g.DrawLine(p, 32, AppForm.H - 114, 568, AppForm.H - 114);
@@ -2198,6 +2194,61 @@ class SettingsView : View
         Theme.Fill(g, Theme.Field, box, 8);
         Theme.Stroke(g, App.Field.Focused ? Theme.Ink : Theme.Edge, 1, new RectangleF(box.X + 0.5f, box.Y + 0.5f, box.Width - 1, box.Height - 1), 8);
         if (!App.Field.Visible) Theme.Write(g, Settings.ExtraApps, App.Field.Font, App.Field.Bounds, Theme.Ink, TextFormatFlags.Left | TextFormatFlags.VerticalCenter);
+    }
+
+    void Head(Graphics g, string text, ref int y, int hh)
+    {
+        if (list.Visible(y, hh)) Theme.Write(g, text.ToUpperInvariant(), Theme.Small, new Rectangle(list.R.X, list.ScreenY(y) + hh - 22, list.Inner, 16), Theme.Muted, TextFormatFlags.Left);
+        y += hh;
+    }
+    double Hover(Graphics g, string id, int x, int sy, int w, int h, int y, Action click) // returns the hover glow, 0..1
+    {
+        double v = App.Tween(id, App.IsHover(id), 80);
+        if (v > 0) Theme.Fill(g, Theme.Mix(Theme.Ground, Theme.RowHover, v), new RectangleF(x, sy + 2, w, h - 4), 6);
+        var vis = RectangleF.Intersect(new RectangleF(x, sy, w, h), list.R);
+        var hot = App.Add(id, vis, click, !vis.IsEmpty);
+        hot.List = list; hot.ListTop = y; hot.ListBottom = y + h;
+        return v;
+    }
+    // A tick row, with a note on the right when there's something to say.
+    void Row(Graphics g, string id, string label, bool on, int y, string note, Action click)
+    {
+        if (!list.Visible(y, RowH)) return;
+        int sy = list.ScreenY(y), x = list.R.X, w = list.Inner;
+        double h = Hover(g, id, x, sy, w, RowH, y, click);
+        AppForm.Check(g, new RectangleF(x + 4.5f, sy + 9, 18, 18), on, h, true);
+        Theme.Write(g, label, Theme.Body14, new Rectangle(x + 34, sy, w - 38 - (note != null ? 140 : 0), RowH), on ? Theme.Ink : Theme.Muted, TextFormatFlags.VerticalCenter | TextFormatFlags.EndEllipsis);
+        if (note != null) Theme.Write(g, note, Theme.Label, new Rectangle(x + w - 148, sy, 140, RowH), Theme.Muted, TextFormatFlags.Right | TextFormatFlags.VerticalCenter);
+    }
+    // LED colour: a lit square of dots per colour; the chosen one glows, the others wait dimmed.
+    void Colours(Graphics g, int y)
+    {
+        if (!list.Visible(y, ColourH)) return;
+        int sy = list.ScreenY(y), x = list.R.X, w = list.Inner;
+        Theme.Write(g, "LED colour", Theme.Body14, new Rectangle(x + 34, sy, 160, ColourH), Theme.Ink, TextFormatFlags.VerticalCenter);
+        for (int i = 0; i < Theme.Accents.Length; i++)
+        {
+            string id = "accent" + i; int cx = x + w - (Theme.Accents.Length - i) * 100, k = i; bool on = Theme.Accent == i;
+            double h = Hover(g, id, cx, sy + 4, 96, ColourH - 8, y, () => { if (Theme.Accent == k) return; Theme.SetAccent(k); Settings.Accent = k; Save(); });
+            double lit = Math.Max(App.Tween(id + ".on", on, 140), 0.4 * h);
+            for (int r = 0; r < 3; r++) for (int c = 0; c < 3; c++)
+                g.DrawImageUnscaled(DotSprite.Level(5, Theme.AccentColor(i), 0.3 + 0.7 * lit), cx + 12 + c * 5, sy + ColourH / 2 - 7 + r * 5);
+            Theme.Write(g, Theme.Accents[i].ToUpperInvariant(), Theme.Label, new Rectangle(cx + 36, sy, 56, ColourH), Theme.Mix(Theme.Muted, Theme.Ink, lit), TextFormatFlags.Left | TextFormatFlags.VerticalCenter);
+        }
+    }
+    // Opens and closes the Advanced list; a dot chevron points right when closed, down when open.
+    void Fold(Graphics g, int y)
+    {
+        if (!list.Visible(y, RowH)) return;
+        int sy = list.ScreenY(y), x = list.R.X, w = list.Inner, cy = sy + RowH / 2;
+        double h = Hover(g, "advanced", x, sy, w, RowH, y, () => { advanced = !advanced; reveal = advanced; App.Kick(); });
+        Color c = Theme.Mix(Theme.Muted, Theme.Ink, h); var dot = DotSprite.Get(3, c);
+        int on = App.Opts.Count(o => !o.Optional && o.On), n = App.Opts.Count(o => !o.Optional);
+        for (int i = 0; i < 3; i++)
+            if (advanced) { g.DrawImageUnscaled(dot, x + 7 + i * 3, cy - 3 + i * 3); g.DrawImageUnscaled(dot, x + 19 - i * 3, cy - 3 + i * 3); }
+            else { g.DrawImageUnscaled(dot, x + 10 + i * 3, cy - 7 + i * 3); g.DrawImageUnscaled(dot, x + 10 + i * 3, cy + 5 - i * 3); }
+        Theme.Write(g, "What Optimize and Clean Storage do", Theme.Body14, new Rectangle(x + 34, sy, w - 180, RowH), Theme.Ink, TextFormatFlags.VerticalCenter | TextFormatFlags.EndEllipsis);
+        Theme.Write(g, advanced ? "HIDE" : on == n ? "ALL ON" : on + " OF " + n + " ON", Theme.Label, new Rectangle(x + w - 148, sy, 140, RowH), c, TextFormatFlags.Right | TextFormatFlags.VerticalCenter);
     }
     public override bool Wheel(Point p, int delta) { if (!list.R.Contains(p)) return false; list.By(-delta / 120.0 * 108); return true; }
 }
