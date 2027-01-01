@@ -1,6 +1,7 @@
 // Nitro: a dot-matrix PC optimizer for Windows 10/11 laptops (built and tuned on an HP Pavilion 14, i5-1035G1).
 //   Power mode    : Battery / Silent / Performance - three power plans, like laptop makers' own apps.
 //   Optimize      : memory cleanup + pause background services and apps (before a game or heavy work).
+//   Startup apps  : what opens when Windows starts, on or off with Task Manager's own switch.
 //   Clean Storage : temp files, Windows Update leftovers, logs, crash dumps, browser and other caches on C:. Downloads and the Recycle Bin
 //                   only as optional places: hidden until asked, never pre-ticked, deleted only after a confirmation.
 // Memory calls follow WinMemoryCleaner 3.0.8 (Igor Mundstein, GPL-3.0) - same default areas:
@@ -699,6 +700,85 @@ static class Settings
     }
 }
 
+// Apps that open when Windows starts, from the places Task Manager's Startup tab reads. On and off use Task Manager's own
+// switch (StartupApproved): the app's entry stays where it is, so turning it back on restores it exactly.
+// ponytail: HKCU is the account Nitro runs as; an admin elevating for another user sees the admin's own apps.
+class StartupApp { public string Name, Detail, Approved, Value; public Microsoft.Win32.RegistryHive Hive; public bool On, Windows; }
+
+static class Startup
+{
+    const string Switches = @"Software\Microsoft\Windows\CurrentVersion\Explorer\StartupApproved\";
+    const Microsoft.Win32.RegistryHive User = Microsoft.Win32.RegistryHive.CurrentUser, All = Microsoft.Win32.RegistryHive.LocalMachine;
+    static Microsoft.Win32.RegistryKey Base(Microsoft.Win32.RegistryHive h) { return Microsoft.Win32.RegistryKey.OpenBaseKey(h, Microsoft.Win32.RegistryView.Registry64); }
+
+    public static List<StartupApp> List()
+    {
+        var r = new List<StartupApp>();
+        FromRun(r, User, @"Software\Microsoft\Windows\CurrentVersion\Run", "Run", "Only you");
+        FromRun(r, All, @"Software\Microsoft\Windows\CurrentVersion\Run", "Run", "Everyone on this PC");
+        FromRun(r, All, @"Software\WOW6432Node\Microsoft\Windows\CurrentVersion\Run", "Run32", "Everyone on this PC");
+        FromFolder(r, User, Environment.GetFolderPath(Environment.SpecialFolder.Startup), "Only you");
+        FromFolder(r, All, Environment.GetFolderPath(Environment.SpecialFolder.CommonStartup), "Everyone on this PC");
+        return r.OrderBy(a => a.Windows ? 2 : a.On ? 0 : 1).ThenBy(a => a.Name, StringComparer.CurrentCultureIgnoreCase).ToList();
+    }
+    static void FromRun(List<StartupApp> r, Microsoft.Win32.RegistryHive hive, string path, string group, string scope)
+    {
+        try
+        {
+            using (var b = Base(hive)) using (var k = b.OpenSubKey(path))
+                if (k != null) foreach (var v in k.GetValueNames().Where(v => v.Length > 0)) r.Add(Make(hive, group, v, v, ExePath(Convert.ToString(k.GetValue(v))), scope));
+        }
+        catch { } // unreadable: nothing listed from there
+    }
+    static void FromFolder(List<StartupApp> r, Microsoft.Win32.RegistryHive hive, string dir, string scope)
+    {
+        try
+        {
+            foreach (var f in Directory.GetFiles(dir).Where(f => !Path.GetFileName(f).Equals("desktop.ini", StringComparison.OrdinalIgnoreCase)))
+                r.Add(Make(hive, "StartupFolder", Path.GetFileName(f), Path.GetFileNameWithoutExtension(f), null, scope));
+        }
+        catch { }
+    }
+    static StartupApp Make(Microsoft.Win32.RegistryHive hive, string group, string value, string name, string exe, string scope)
+    {
+        var a = new StartupApp { Hive = hive, Approved = Switches + group, Value = value, Name = name, Detail = scope, On = IsOn(hive, Switches + group, value) };
+        if (exe == null) return a;
+        if (!File.Exists(exe)) { a.Detail = "Program not found  \u00B7  " + scope; return a; }
+        try
+        {
+            var i = FileVersionInfo.GetVersionInfo(exe);
+            if (!string.IsNullOrWhiteSpace(i.FileDescription)) a.Name = i.FileDescription.Trim();
+            if (!string.IsNullOrWhiteSpace(i.CompanyName)) a.Detail = i.CompanyName.Trim() + "  \u00B7  " + scope;
+        }
+        catch { }
+        string win = Environment.GetFolderPath(Environment.SpecialFolder.Windows).TrimEnd('\\') + "\\";
+        if (exe.StartsWith(win, StringComparison.OrdinalIgnoreCase)) { a.Windows = true; a.Detail = "Part of Windows, stays as it is"; } // e.g. the Windows Security icon
+        return a;
+    }
+    // The program a Run command starts: "C:\a b\x.exe" -flag, C:\a b\x.exe /flag, or a bare name from System32.
+    public static string ExePath(string cmd)
+    {
+        cmd = Environment.ExpandEnvironmentVariables((cmd ?? "").Trim());
+        string p;
+        if (cmd.StartsWith("\"")) { int q = cmd.IndexOf('"', 1); p = q > 1 ? cmd.Substring(1, q - 1) : cmd.Trim('"'); }
+        else { int e = cmd.IndexOf(".exe", StringComparison.OrdinalIgnoreCase); p = e > 0 ? cmd.Substring(0, e + 4) : cmd.Split(' ')[0]; }
+        return p.Length > 0 && !Path.IsPathRooted(p) ? Path.Combine(Environment.SystemDirectory, p) : p;
+    }
+    // Task Manager's bytes: first byte even = on (2), odd = off (3, then when it was turned off). No value = on.
+    public static bool IsOn(Microsoft.Win32.RegistryHive hive, string path, string value)
+    {
+        try { using (var b = Base(hive)) using (var k = b.OpenSubKey(path)) { var d = k == null ? null : k.GetValue(value) as byte[]; return d == null || d.Length == 0 || (d[0] & 1) == 0; } }
+        catch { return true; }
+    }
+    public static void Set(Microsoft.Win32.RegistryHive hive, string path, string value, bool on)
+    {
+        var d = new byte[12]; d[0] = (byte)(on ? 2 : 3);
+        if (!on) BitConverter.GetBytes(DateTime.UtcNow.ToFileTimeUtc()).CopyTo(d, 4);
+        using (var b = Base(hive)) using (var k = b.CreateSubKey(path)) k.SetValue(value, d, Microsoft.Win32.RegistryValueKind.Binary);
+    }
+    public static void Set(StartupApp a, bool on) { if (a.Windows) return; Set(a.Hive, a.Approved, a.Value, on); a.On = on; }
+}
+
 // ===================== UI: Dot-Matrix Readout, one window =====================
 // Three voices: dot-matrix for headings and readouts, mono capitals for labels and buttons, plain sans for reading.
 // True black ground, white, one red used only for Performance, Delete, work in progress and errors.
@@ -1081,7 +1161,7 @@ class AppForm : Form
 {
     public const int W = 600, H = 740, Strip = 48, Pad = 32;
     public readonly List<Option> Opts = Tasks.All();
-    public HomeView Home; public CleanView Clean; public SettingsView SettingsPage;
+    public HomeView Home; public CleanView Clean; public SettingsView SettingsPage; public StartupView StartupPage;
     public readonly TextBox Field = new TextBox();
     public View Current; public ConfirmView Confirm;
     public bool Motion = Theme.Animate;
@@ -1113,6 +1193,7 @@ class AppForm : Form
         Field.Visible = false; Field.AccessibleName = "Also close these apps on Optimize";
         Controls.Add(Field);
         Home = new HomeView { App = this }; Clean = new CleanView(this) { Parent = Home }; SettingsPage = new SettingsView(this) { Parent = Home };
+        StartupPage = new StartupView(this) { Parent = Home };
         Current = Home;
         tick.Tick += (s, e) => Home.Tick(Now);
         Sensors.Ready = () => Post(Home.TempRead);
@@ -1614,7 +1695,11 @@ class HomeView : View
         if (App.Motion && watched && now >= nextGlint) { glintAt = now; nextGlint = now + 12000; App.Kick(1100); }
     }
 
-    public void PaintSettingsLink(Graphics g, double now) { App.Link(g, "settings", "Settings", AppForm.W - 100, 18, true, Running == null, () => App.Go(App.SettingsPage, true)); }
+    public void PaintSettingsLink(Graphics g, double now)
+    {
+        App.Link(g, "settings", "Settings", AppForm.W - 100, 18, true, Running == null, () => App.Go(App.SettingsPage, true));
+        App.Link(g, "startup", "Startup apps", AppForm.W - 128 - Theme.Measure("SETTINGS", Theme.Label), 18, true, Running == null, () => App.Go(App.StartupPage, true));
+    }
 
     public override void Paint(Graphics g, double now)
     {
@@ -2097,6 +2182,72 @@ class SettingsView : View
     public override bool Wheel(Point p, int delta) { if (!list.R.Contains(p)) return false; list.By(-delta / 120.0 * 108); return true; }
 }
 
+// Startup apps: what opens when Windows starts. A tick turns one on or off at once; nothing is uninstalled or deleted.
+class StartupView : View
+{
+    List<StartupApp> apps = new List<StartupApp>(); string error;
+    readonly Dots total = new Dots(6, 89) { X = 32, Y = 108 };
+    readonly Scroller list = new Scroller { R = new Rectangle(32, 196, 536, AppForm.H - 88 - 196) };
+    const int RowH = 60;
+    public StartupView(AppForm app) { App = app; }
+
+    public override void Enter(bool fresh)
+    {
+        if (!fresh) return;
+        apps = Startup.List(); error = null; list.Reset();
+        total.Set("", Theme.Ink); Count(App.Now + 300, 700); // decodes as the slide lands
+    }
+    void Count(double start, double ms)
+    {
+        int on = apps.Count(a => a.On && !a.Windows), n = apps.Count(a => !a.Windows);
+        total.Show(n == 0 ? "NONE" : on + " OF " + n + " ON", on == 0 ? Theme.Muted : Theme.Ink, start, ms);
+        App.Kick();
+    }
+    void Toggle(StartupApp a)
+    {
+        try { Startup.Set(a, !a.On); error = null; Settings.Log("Startup apps", new List<string> { (a.On ? "Turned on: " : "Turned off: ") + a.Name }, new List<string>()); }
+        catch (Exception e) { error = "Could not change " + a.Name + (e is UnauthorizedAccessException || e is System.Security.SecurityException ? ": run Nitro as administrator." : ": " + e.Message); }
+        Count(App.Now, 380);
+    }
+
+    public override void Paint(Graphics g, double now)
+    {
+        DotFont.Draw(g, "STARTUP APPS", 32, 64, 4, Theme.Ink);
+        total.Paint(g, now, App, double.NaN);
+        Theme.Write(g, error ?? "Ticked apps open when Windows starts. Unticking uninstalls nothing.", Theme.Small, new Rectangle(32, 164, 536, 16), error != null ? Theme.Ink : Theme.Muted, TextFormatFlags.EndEllipsis);
+        list.Content = apps.Count * RowH; list.Step(App);
+        var s = g.Save(); g.SetClip(list.R);
+        for (int i = 0; i < apps.Count; i++) PaintRow(g, apps[i], i * RowH);
+        g.Restore(s);
+        if (apps.Count == 0) Theme.Write(g, "Nothing else starts with Windows.", Theme.Body, new Rectangle(32, 212, 536, 18), Theme.Muted, TextFormatFlags.Left);
+        list.PaintBar(g, App, "startbar");
+        using (var p = new Pen(Theme.Hair)) g.DrawLine(p, 32, AppForm.H - 80, 568, AppForm.H - 80);
+        Theme.Write(g, "Changes apply the next time Windows starts.", Theme.Small, new Rectangle(32, AppForm.H - 50, 536, 16), Theme.Muted, TextFormatFlags.Left);
+    }
+
+    // One app: tick, name, maker and who it starts for, ON or OFF.
+    void PaintRow(Graphics g, StartupApp a, int cy)
+    {
+        if (!list.Visible(cy, RowH)) return;
+        int y = list.ScreenY(cy), x = list.R.X, w = list.Inner, right = 90, textW = w - 34 - right - 8;
+        string id = "app:" + a.Hive + a.Approved + "|" + a.Value; bool enabled = !a.Windows;
+        double h = App.Tween(id, App.IsHover(id) && enabled, 80);
+        if (h > 0) using (var b = new SolidBrush(Theme.Mix(Theme.Ground, Theme.RowHover, h))) g.FillRectangle(b, x, y + 1, w, RowH - 1);
+        using (var p = new Pen(Theme.Hair)) g.DrawLine(p, x, y, x + w, y);
+        var box = new RectangleF(x + 4.5f, y + 13.5f, 18, 18);
+        AppForm.Check(g, box, a.On, h, true);
+        if (a.Windows) using (var b = new SolidBrush(Color.FromArgb(150, 0, 0, 0))) g.FillEllipse(b, RectangleF.Inflate(box, 1, 1)); // on, but not ours to change
+        Theme.Write(g, a.Name, Theme.Title, new Rectangle(x + 34, y + 11, textW, 22), a.On && enabled ? Theme.Ink : Theme.Muted, TextFormatFlags.EndEllipsis);
+        Theme.Write(g, a.Detail, Theme.Small, new Rectangle(x + 34, y + 35, textW, 18), Theme.Muted, TextFormatFlags.EndEllipsis);
+        Theme.Write(g, a.Windows ? "WINDOWS" : a.On ? "ON" : "OFF", Theme.Amount, new Rectangle(x + w - right, y + 11, right - 4, 22), a.On && enabled ? Theme.Ink : Theme.Muted, TextFormatFlags.Right);
+        var vis = RectangleF.Intersect(new RectangleF(x, y, w, RowH), list.R);
+        var hot = App.Add(id, vis, () => Toggle(a), enabled && !vis.IsEmpty);
+        hot.List = list; hot.ListTop = cy; hot.ListBottom = cy + RowH;
+    }
+
+    public override bool Wheel(Point p, int delta) { if (!list.R.Contains(p)) return false; list.By(-delta / 120.0 * 100); return true; }
+}
+
 static class Program
 {
     // ---------- Tests ----------
@@ -2180,6 +2331,27 @@ static class Program
             bt.Files.Add(new FileInfo(Path.Combine(root, @"ext\a.log")));
             check(((Func<bool>)(() => { try { Tasks.Delete(bt, log); return false; } catch { return true; } }))() && File.Exists(Path.Combine(root, @"ext\a.log")), "a place that became busy after the scan deletes nothing");
 
+            // Startup apps: the command parser, and Task Manager's on/off bytes, tried on a key of Nitro's own.
+            check(Startup.ExePath("\"C:\\Program Files (x86)\\Steam\\steam.exe\" -silent") == @"C:\Program Files (x86)\Steam\steam.exe"
+                && Startup.ExePath(@"C:\Program Files (x86)\Internet Download Manager\IDMan.exe /onboot") == @"C:\Program Files (x86)\Internet Download Manager\IDMan.exe"
+                && Startup.ExePath("ctfmon.exe") == Path.Combine(Environment.SystemDirectory, "ctfmon.exe"), "startup commands point at their program");
+            const string testKey = @"Software\Nitro\SelfTest";
+            try
+            {
+                var hk = Microsoft.Win32.RegistryHive.CurrentUser;
+                bool fresh = Startup.IsOn(hk, testKey, "App");
+                Startup.Set(hk, testKey, "App", false); bool off = !Startup.IsOn(hk, testKey, "App");
+                Startup.Set(hk, testKey, "App", true); bool on = Startup.IsOn(hk, testKey, "App");
+                check(fresh && off && on, "startup switch: no entry counts as on, off and back on read correctly");
+            }
+            finally
+            {
+                var cu = Microsoft.Win32.Registry.CurrentUser; cu.DeleteSubKeyTree(testKey, false);
+                bool empty; using (var k = cu.OpenSubKey(@"Software\Nitro")) empty = k != null && k.SubKeyCount == 0 && k.ValueCount == 0;
+                if (empty) cu.DeleteSubKey(@"Software\Nitro", false); // leave no trace
+            }
+            var sa = Startup.List();
+            check(sa.All(x => !string.IsNullOrEmpty(x.Name) && x.Approved.Contains("StartupApproved")), "startup apps readable: " + sa.Count + " found, " + sa.Count(x => x.On && !x.Windows) + " on");
 
             var opts = Tasks.All();
             check(opts.Select(o => o.Key).Distinct().Count() == opts.Count, "option keys unique");
@@ -2282,6 +2454,8 @@ static class Program
                 f.Home.Boot(f.Now);
                 Render(f, f.Home, Path.Combine(dir, "main.png"));
                 Render(f, f.SettingsPage, Path.Combine(dir, "settings.png"));
+                f.StartupPage.Enter(true);
+                Render(f, f.StartupPage, Path.Combine(dir, "startup.png"));
                 f.Clean.ScanNow();
                 Render(f, f.Clean, Path.Combine(dir, "review.png"));
                 f.Clean.SetOptional(true);
