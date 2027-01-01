@@ -719,7 +719,7 @@ static class Startup
         FromRun(r, All, @"Software\WOW6432Node\Microsoft\Windows\CurrentVersion\Run", "Run32", "Everyone on this PC");
         FromFolder(r, User, Environment.GetFolderPath(Environment.SpecialFolder.Startup), "Only you");
         FromFolder(r, All, Environment.GetFolderPath(Environment.SpecialFolder.CommonStartup), "Everyone on this PC");
-        return r.OrderBy(a => a.Windows ? 2 : a.On ? 0 : 1).ThenBy(a => a.Name, StringComparer.CurrentCultureIgnoreCase).ToList();
+        return r.Where(a => !a.Windows).OrderBy(a => a.On ? 0 : 1).ThenBy(a => a.Name, StringComparer.CurrentCultureIgnoreCase).ToList(); // Windows' own (the Security icon) isn't shown
     }
     static void FromRun(List<StartupApp> r, Microsoft.Win32.RegistryHive hive, string path, string group, string scope)
     {
@@ -752,7 +752,7 @@ static class Startup
         }
         catch { }
         string win = Environment.GetFolderPath(Environment.SpecialFolder.Windows).TrimEnd('\\') + "\\";
-        if (exe.StartsWith(win, StringComparison.OrdinalIgnoreCase)) { a.Windows = true; a.Detail = "Part of Windows, stays as it is"; } // e.g. the Windows Security icon
+        a.Windows = exe.StartsWith(win, StringComparison.OrdinalIgnoreCase);
         return a;
     }
     // The program a Run command starts: "C:\a b\x.exe" -flag, C:\a b\x.exe /flag, or a bare name from System32.
@@ -2197,7 +2197,7 @@ class StartupView : View
     }
     void Count(double start, double ms)
     {
-        int on = apps.Count(a => a.On && !a.Windows), n = apps.Count(a => !a.Windows);
+        int on = apps.Count(a => a.On), n = apps.Count;
         total.Show(n == 0 ? "NONE" : on + " OF " + n + " ON", on == 0 ? Theme.Muted : Theme.Ink, start, ms);
         App.Kick();
     }
@@ -2228,18 +2228,16 @@ class StartupView : View
     {
         if (!list.Visible(cy, RowH)) return;
         int y = list.ScreenY(cy), x = list.R.X, w = list.Inner, right = 90, textW = w - 34 - right - 8;
-        string id = "app:" + a.Hive + a.Approved + "|" + a.Value; bool enabled = !a.Windows;
-        double h = App.Tween(id, App.IsHover(id) && enabled, 80);
+        string id = "app:" + a.Hive + a.Approved + "|" + a.Value;
+        double h = App.Tween(id, App.IsHover(id), 80);
         if (h > 0) using (var b = new SolidBrush(Theme.Mix(Theme.Ground, Theme.RowHover, h))) g.FillRectangle(b, x, y + 1, w, RowH - 1);
         using (var p = new Pen(Theme.Hair)) g.DrawLine(p, x, y, x + w, y);
-        var box = new RectangleF(x + 4.5f, y + 13.5f, 18, 18);
-        AppForm.Check(g, box, a.On, h, true);
-        if (a.Windows) using (var b = new SolidBrush(Color.FromArgb(150, 0, 0, 0))) g.FillEllipse(b, RectangleF.Inflate(box, 1, 1)); // on, but not ours to change
-        Theme.Write(g, a.Name, Theme.Title, new Rectangle(x + 34, y + 11, textW, 22), a.On && enabled ? Theme.Ink : Theme.Muted, TextFormatFlags.EndEllipsis);
+        AppForm.Check(g, new RectangleF(x + 4.5f, y + 13.5f, 18, 18), a.On, h, true);
+        Theme.Write(g, a.Name, Theme.Title, new Rectangle(x + 34, y + 11, textW, 22), a.On ? Theme.Ink : Theme.Muted, TextFormatFlags.EndEllipsis);
         Theme.Write(g, a.Detail, Theme.Small, new Rectangle(x + 34, y + 35, textW, 18), Theme.Muted, TextFormatFlags.EndEllipsis);
-        Theme.Write(g, a.Windows ? "WINDOWS" : a.On ? "ON" : "OFF", Theme.Amount, new Rectangle(x + w - right, y + 11, right - 4, 22), a.On && enabled ? Theme.Ink : Theme.Muted, TextFormatFlags.Right);
+        Theme.Write(g, a.On ? "ON" : "OFF", Theme.Amount, new Rectangle(x + w - right, y + 11, right - 4, 22), a.On ? Theme.Ink : Theme.Muted, TextFormatFlags.Right);
         var vis = RectangleF.Intersect(new RectangleF(x, y, w, RowH), list.R);
-        var hot = App.Add(id, vis, () => Toggle(a), enabled && !vis.IsEmpty);
+        var hot = App.Add(id, vis, () => Toggle(a), !vis.IsEmpty);
         hot.List = list; hot.ListTop = cy; hot.ListBottom = cy + RowH;
     }
 
@@ -2349,7 +2347,8 @@ static class Program
                 if (empty) cu.DeleteSubKey(@"Software\Nitro", false); // leave no trace
             }
             var sa = Startup.List();
-            check(sa.All(x => !string.IsNullOrEmpty(x.Name) && x.Approved.Contains("StartupApproved")), "startup apps readable: " + sa.Count + " found, " + sa.Count(x => x.On && !x.Windows) + " on");
+            check(sa.All(x => !string.IsNullOrEmpty(x.Name) && x.Approved.Contains("StartupApproved")), "startup apps readable: " + sa.Count + " found, " + sa.Count(x => x.On) + " on");
+            check(sa.All(x => !x.Windows), "Windows' own startup entries are not listed");
 
             var opts = Tasks.All();
             check(opts.Select(o => o.Key).Distinct().Count() == opts.Count, "option keys unique");
