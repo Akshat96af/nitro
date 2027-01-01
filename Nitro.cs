@@ -1015,12 +1015,12 @@ class AppForm : Form
     public readonly TextBox Field = new TextBox();
     public View Current; public ConfirmView Confirm;
     public bool Motion = Theme.Animate;
-    View from; Bitmap fromShot; bool forward; double transStart = -1e9; const double TransMs = 460;
+    View from; Bitmap fromShot; bool forward; double transStart = double.NaN; const double TransMs = 420; // NaN: starts at the first slide frame
     readonly List<Hot> hots = new List<Hot>(); string hover, down, focus; bool keys;
     public Scroller Dragging;
     readonly Dictionary<string, double> tween = new Dictionary<string, double>();
     readonly Stopwatch clock = Stopwatch.StartNew();
-    double until, lastPaint, frameDt; bool more; volatile bool running; int queued;
+    double until, lastPaint, frameDt, flushAt = double.NaN, paintAt = double.NaN; bool more; volatile bool running; int queued;
     readonly AutoResetEvent wake = new AutoResetEvent(false);
     readonly System.Windows.Forms.Timer tick = new System.Windows.Forms.Timer { Interval = 1000 };
 
@@ -1089,6 +1089,7 @@ class AppForm : Form
             while (running && !IsDisposed)
             {
                 if (DwmFlush() != 0) Thread.Sleep(15);
+                Interlocked.Exchange(ref flushAt, Now); // the screen just refreshed: frames are timed from here, evenly spaced
                 if (Interlocked.Exchange(ref queued, 1) == 0) { try { BeginInvoke(frame); } catch { return; } }
             }
         }
@@ -1097,7 +1098,7 @@ class AppForm : Form
     {
         queued = 0; more = false;
         if (WindowState == FormWindowState.Minimized) { running = false; return; }
-        Invalidate(); Update();
+        paintAt = Thread.VolatileRead(ref flushAt); Invalidate(); Update(); paintAt = double.NaN;
         SyncField();
         if (!more && Now >= until) running = false;
     }
@@ -1185,7 +1186,7 @@ class AppForm : Form
         {
             fromShot = new Bitmap(W, H - Strip, System.Drawing.Imaging.PixelFormat.Format32bppPArgb);
             using (var g = Graphics.FromImage(fromShot)) { g.Clear(Theme.Ground); Theme.Smooth(g); g.TranslateTransform(0, -Strip); Current.Paint(g, Now); }
-            from = Current; forward = fwd; transStart = Now;
+            from = Current; forward = fwd; transStart = double.NaN;
         }
         if (ActiveControl == Field) ActiveControl = null;
         Current = v; focus = null; hover = null; Confirm = null;
@@ -1202,20 +1203,21 @@ class AppForm : Form
     }
 
     // ---------- Painting ----------
-    protected override void OnPaint(PaintEventArgs e) { Draw(e.Graphics, Now); }
+    protected override void OnPaint(PaintEventArgs e) { double now = Now; Draw(e.Graphics, Math.Max(lastPaint, paintAt <= now ? paintAt : now)); }
     public void Draw(Graphics g, double now)
     {
-        frameDt = Math.Max(0, Math.Min(34, now - lastPaint)); lastPaint = now;
+        double gap = now - lastPaint; lastPaint = now;
+        frameDt = gap > 50 ? 1000 / 60.0 : Math.Max(0, Math.Min(34, gap)); // after a still spell, one frame, not a lurch
         g.Clear(Theme.Ground); Theme.Smooth(g);
         hots.Clear();
-        double t = (now - transStart) / TransMs;
-        if (from != null && t < 1)
+        if (from != null && (double.IsNaN(transStart) || now - transStart < TransMs))
         {
-            double e = Theme.Out(t); More();
-            float oldX = (float)(forward ? -0.28 * W * e : W * e), newX = (float)(forward ? W * (1 - e) : -0.28 * W * (1 - e));
+            double e = double.IsNaN(transStart) ? 0 : Theme.Soft((now - transStart) / TransMs); More();
+            int oldX = (int)Math.Round(forward ? -0.28 * W * e : W * e), newX = (int)Math.Round(forward ? W * (1 - e) : -0.28 * W * (1 - e));
             if (forward) { DrawShot(g, oldX, e); DrawLive(g, now, newX, 0); }
             else { DrawLive(g, now, newX, 1 - e); DrawShot(g, oldX, 0); }
             hots.Clear(); // nothing clickable mid-slide
+            if (double.IsNaN(transStart)) transStart = Now; // the clock starts once the first frame is drawn, so a slow first paint can't skip the start
         }
         else
         {
@@ -1228,13 +1230,13 @@ class AppForm : Form
         var f = keys ? hots.FirstOrDefault(x => x.Id == focus && x.Enabled) : null;
         if (f != null) Theme.Stroke(g, Theme.Ink, 1.5f, RectangleF.Inflate(f.R, 2, 2), 8);
     }
-    void DrawShot(Graphics g, float x, double dark)
+    void DrawShot(Graphics g, int x, double dark)
     {
-        g.DrawImageUnscaled(fromShot, (int)x, Strip);
+        g.DrawImageUnscaled(fromShot, x, Strip);
         if (dark > 0) using (var b = new SolidBrush(Color.FromArgb((int)(170 * dark), 0, 0, 0))) g.FillRectangle(b, x, Strip, W, H - Strip);
         if (!forward) using (var p = new Pen(Theme.Outline)) g.DrawLine(p, x, Strip, x, H);
     }
-    void DrawLive(Graphics g, double now, float x, double dark)
+    void DrawLive(Graphics g, double now, int x, double dark)
     {
         var s = g.Save();
         g.SetClip(new Rectangle(0, Strip, W, H - Strip)); g.TranslateTransform(x, 0);
