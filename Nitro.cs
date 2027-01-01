@@ -720,8 +720,68 @@ static class Theme
         g.SmoothingMode = SmoothingMode.AntiAlias; g.PixelOffsetMode = PixelOffsetMode.HighQuality;
         g.TextRenderingHint = System.Drawing.Text.TextRenderingHint.ClearTypeGridFit;
     }
-    public static void Write(Graphics g, string s, Font f, Rectangle r, Color c, TextFormatFlags flags) { TextRenderer.DrawText(g, s, f, r, c, flags | TextFormatFlags.NoPadding | TextFormatFlags.PreserveGraphicsClipping | TextFormatFlags.PreserveGraphicsTranslateTransform); }
-    public static int Measure(string s, Font f) { return TextRenderer.MeasureText(s, f, Size.Empty, TextFormatFlags.NoPadding).Width; }
+    // Windows text costs ~150 us a call, too slow to redo every frame, so each piece is drawn once onto black and kept
+    // as a bitmap; a frame only copies them. Light text keeps its exact ClearType pixels on black, with alpha from how
+    // much glyph covers each pixel, so it also sits right on the dark hover fills.
+    struct TextKey : IEquatable<TextKey>
+    {
+        public string S; public Font F; public int W, H, C, Flags;
+        public bool Equals(TextKey o) { return W == o.W && H == o.H && C == o.C && Flags == o.Flags && ReferenceEquals(F, o.F) && S == o.S; }
+        public override bool Equals(object o) { return o is TextKey && Equals((TextKey)o); }
+        public override int GetHashCode() { return (((S.GetHashCode() * 31 + W) * 31 + H) * 31 + C) * 31 + Flags ^ F.GetHashCode(); }
+    }
+    static Dictionary<TextKey, Bitmap> hot = new Dictionary<TextKey, Bitmap>(), cold = new Dictionary<TextKey, Bitmap>();
+    static readonly Dictionary<TextKey, int> widths = new Dictionary<TextKey, int>();
+
+    public static void Write(Graphics g, string s, Font f, Rectangle r, Color c, TextFormatFlags flags)
+    {
+        if (string.IsNullOrEmpty(s) || r.Width <= 0 || r.Height <= 0) return;
+        var k = new TextKey { S = s, F = f, W = r.Width, H = r.Height, C = c.ToArgb(), Flags = (int)flags };
+        Bitmap b;
+        if (!hot.TryGetValue(k, out b))
+        {
+            if (cold.TryGetValue(k, out b)) cold.Remove(k); else b = Render(k, c);
+            if (hot.Count >= 400) { foreach (var x in cold.Values) x.Dispose(); cold = hot; hot = new Dictionary<TextKey, Bitmap>(); } // two generations: recent text survives
+            hot[k] = b;
+        }
+        var m = g.Transform; float ox = m.OffsetX, oy = m.OffsetY; m.Dispose();
+        g.DrawImage(b, (float)Math.Round(r.X + ox) - ox, (float)Math.Round(r.Y + oy) - oy); // on whole pixels, so text stays sharp while it slides
+    }
+    static Bitmap Render(TextKey k, Color c)
+    {
+        int cmax = Math.Max(c.R, Math.Max(c.G, c.B)); bool light = cmax > 0; // black text has no light to measure: drawn white, then tinted
+        var px = new int[k.W * k.H];
+        using (var tmp = new Bitmap(k.W, k.H, System.Drawing.Imaging.PixelFormat.Format32bppRgb))
+        {
+            using (var g = Graphics.FromImage(tmp))
+            {
+                g.Clear(Color.Black); g.TextRenderingHint = System.Drawing.Text.TextRenderingHint.ClearTypeGridFit;
+                TextRenderer.DrawText(g, k.S, k.F, new Rectangle(0, 0, k.W, k.H), light ? c : Color.White, (TextFormatFlags)k.Flags | TextFormatFlags.NoPadding);
+            }
+            var d = tmp.LockBits(new Rectangle(0, 0, k.W, k.H), System.Drawing.Imaging.ImageLockMode.ReadOnly, System.Drawing.Imaging.PixelFormat.Format32bppRgb);
+            Marshal.Copy(d.Scan0, px, 0, px.Length); tmp.UnlockBits(d);
+        }
+        for (int i = 0; i < px.Length; i++)
+        {
+            int r = px[i] >> 16 & 255, gr = px[i] >> 8 & 255, bl = px[i] & 255, top = Math.Max(r, Math.Max(gr, bl));
+            if (top == 0) px[i] = 0;
+            else if (light) px[i] = Math.Min(255, top * 255 / cmax) << 24 | r << 16 | gr << 8 | bl;
+            else px[i] = top << 24 | c.R * r / 255 << 16 | c.G * gr / 255 << 8 | c.B * bl / 255;
+        }
+        var bmp = new Bitmap(k.W, k.H, System.Drawing.Imaging.PixelFormat.Format32bppPArgb);
+        var o = bmp.LockBits(new Rectangle(0, 0, k.W, k.H), System.Drawing.Imaging.ImageLockMode.WriteOnly, System.Drawing.Imaging.PixelFormat.Format32bppPArgb);
+        Marshal.Copy(px, 0, o.Scan0, px.Length); bmp.UnlockBits(o);
+        return bmp;
+    }
+    // Straight to Windows, for text on a bright fill (buttons), where ClearType needs the real background.
+    public static void WriteLive(Graphics g, string s, Font f, Rectangle r, Color c, TextFormatFlags flags) { TextRenderer.DrawText(g, s, f, r, c, flags | TextFormatFlags.NoPadding | TextFormatFlags.PreserveGraphicsClipping | TextFormatFlags.PreserveGraphicsTranslateTransform); }
+    public static int Measure(string s, Font f)
+    {
+        var k = new TextKey { S = s ?? "", F = f }; int w;
+        if (widths.TryGetValue(k, out w)) return w;
+        if (widths.Count > 4000) widths.Clear();
+        return widths[k] = TextRenderer.MeasureText(k.S, f, Size.Empty, TextFormatFlags.NoPadding).Width;
+    }
 }
 
 // Hand-authored 5x7 dot font for the readout panels.
@@ -1238,7 +1298,7 @@ class AppForm : Form
         Theme.Fill(g, fill, rr, rr.Height / 2);
         if (style == 2) Theme.Stroke(g, Theme.Fade(Theme.Mix(Theme.Edge, Theme.Ink, h), enabled), 1, RectangleF.Inflate(rr, -0.5f, -0.5f), rr.Height / 2);
         Color ink = !enabled ? Theme.Muted : style == 1 ? Color.White : style == 2 ? Theme.Ink : Theme.Ground;
-        Theme.Write(g, text.ToUpperInvariant(), Theme.Button, Rectangle.Round(rr), ink, TextFormatFlags.HorizontalCenter | TextFormatFlags.VerticalCenter);
+        Theme.WriteLive(g, text.ToUpperInvariant(), Theme.Button, Rectangle.Round(rr), ink, TextFormatFlags.HorizontalCenter | TextFormatFlags.VerticalCenter);
         Add(id, r, click, enabled);
     }
     // Round tick, like a lit or unlit dot.
