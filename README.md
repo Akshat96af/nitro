@@ -95,7 +95,7 @@ Three dot readouts sit under the jobs and update every second. They turn red whe
 2. Run it. Windows asks for administrator rights: Nitro needs them to switch power plans, pause services and clear system memory.
 3. If SmartScreen says *Windows protected your PC*, click **More info → Run anyway**. The exe is not code-signed; if you'd rather not trust a binary, [build it yourself](#build-from-source) in one command.
 
-**Requirements:** Windows 10 or 11, 64-bit, with .NET Framework 4.x (built into both). Developed and tested on Windows 11 (HP Pavilion 14, Intel i5-1035G1). Desktops work too: battery facts and the HP fan profile are skipped where they don't apply.
+**Requirements:** Windows 10 or 11, 64-bit, with .NET Framework 4.x (built into both). Desktops work too: battery facts and the fan profile are skipped where they don't apply.
 
 Settings and the log live in `%APPDATA%\Nitro`.
 
