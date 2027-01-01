@@ -1862,11 +1862,12 @@ class CleanView : View
         var hot = App.Add(id, vis, () => { t.Picked = !t.Picked; Totals(App.Now, 380); }, enabled && !vis.IsEmpty);
         hot.List = list; hot.ListTop = cy; hot.ListBottom = cy + RowH;
         var lr = new Rectangle(x + w - link + 16, y + 22, link - 16, 16);
-        if (link > 0 && list.R.Contains(lr))
+        var lhit = RectangleF.Intersect(RectangleF.Inflate(lr, 8, 10), list.R);
+        if (link > 0 && !lhit.IsEmpty) // clipped at the list edge like the rest of the row, not popping in and out
         {
             string lid = "files:" + t.Label; double lh = App.Tween(lid, App.IsHover(lid), 70);
             Theme.Write(g, "SHOW FILES", Theme.Label, lr, Theme.Mix(Theme.Muted, Theme.Ink, lh), TextFormatFlags.Left);
-            var fh = App.Add(lid, RectangleF.Inflate(lr, 8, 10), () => { files.Open(t); App.Go(files, true); }, true);
+            var fh = App.Add(lid, lhit, () => { files.Open(t); App.Go(files, true); }, true);
             fh.List = list; fh.ListTop = cy; fh.ListBottom = cy + RowH;
         }
     }
