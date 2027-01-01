@@ -747,20 +747,36 @@ static class Theme
         var m = g.Transform; float ox = m.OffsetX, oy = m.OffsetY; m.Dispose();
         g.DrawImage(b, (float)Math.Round(r.X + ox) - ox, (float)Math.Round(r.Y + oy) - oy); // on whole pixels, so text stays sharp while it slides
     }
+    // One reusable Windows surface for new text, the same kind the window draws on, so the pixels match it exactly.
+    // A bitmap and canvas per string cost more than the text itself.
+    [DllImport("gdi32.dll")] static extern IntPtr CreateCompatibleDC(IntPtr dc);
+    [DllImport("gdi32.dll")] static extern IntPtr CreateDIBSection(IntPtr dc, int[] info, uint usage, out IntPtr bits, IntPtr section, uint offset);
+    [DllImport("gdi32.dll")] static extern IntPtr SelectObject(IntPtr dc, IntPtr obj);
+    [DllImport("gdi32.dll")] static extern bool DeleteObject(IntPtr obj);
+    [DllImport("gdi32.dll")] static extern bool GdiFlush();
+    static IntPtr scratchDC, scratchDib, scratchBits; static int scratchW, scratchH; static Graphics scratchG;
+    static void Scratch(int w, int h)
+    {
+        if (w <= scratchW && h <= scratchH) return;
+        scratchW = Math.Max(w, Math.Max(scratchW, 640)); scratchH = Math.Max(h, Math.Max(scratchH, 64));
+        if (scratchG != null) scratchG.Dispose();
+        if (scratchDC == IntPtr.Zero) scratchDC = CreateCompatibleDC(IntPtr.Zero);
+        var dib = CreateDIBSection(scratchDC, new[] { 40, scratchW, -scratchH, 1 | 32 << 16, 0, 0, 0, 0, 0, 0 }, 0, out scratchBits, IntPtr.Zero, 0); // 32-bit, top-down
+        SelectObject(scratchDC, dib);
+        if (scratchDib != IntPtr.Zero) DeleteObject(scratchDib);
+        scratchDib = dib;
+        scratchG = Graphics.FromHdc(scratchDC); scratchG.TextRenderingHint = System.Drawing.Text.TextRenderingHint.ClearTypeGridFit; // ClearType, as on screen
+    }
     static Bitmap Render(TextKey k, Color c)
     {
         int cmax = Math.Max(c.R, Math.Max(c.G, c.B)); bool light = cmax > 0; // black text has no light to measure: drawn white, then tinted
         var px = new int[k.W * k.H];
-        using (var tmp = new Bitmap(k.W, k.H, System.Drawing.Imaging.PixelFormat.Format32bppRgb))
-        {
-            using (var g = Graphics.FromImage(tmp))
-            {
-                g.Clear(Color.Black); g.TextRenderingHint = System.Drawing.Text.TextRenderingHint.ClearTypeGridFit;
-                TextRenderer.DrawText(g, k.S, k.F, new Rectangle(0, 0, k.W, k.H), light ? c : Color.White, (TextFormatFlags)k.Flags | TextFormatFlags.NoPadding);
-            }
-            var d = tmp.LockBits(new Rectangle(0, 0, k.W, k.H), System.Drawing.Imaging.ImageLockMode.ReadOnly, System.Drawing.Imaging.PixelFormat.Format32bppRgb);
-            Marshal.Copy(d.Scan0, px, 0, px.Length); tmp.UnlockBits(d);
-        }
+        Scratch(k.W, k.H);
+        var area = new Rectangle(0, 0, k.W, k.H);
+        scratchG.FillRectangle(Brushes.Black, area);
+        TextRenderer.DrawText(scratchG, k.S, k.F, area, light ? c : Color.White, (TextFormatFlags)k.Flags | TextFormatFlags.NoPadding);
+        GdiFlush();
+        for (int y = 0; y < k.H; y++) Marshal.Copy(new IntPtr(scratchBits.ToInt64() + (long)y * scratchW * 4), px, y * k.W, k.W);
         for (int i = 0; i < px.Length; i++)
         {
             int r = px[i] >> 16 & 255, gr = px[i] >> 8 & 255, bl = px[i] & 255, top = Math.Max(r, Math.Max(gr, bl));
