@@ -4,9 +4,9 @@
 
 # Nitro: free PC optimizer for Windows 10 &amp; 11
 
-**RAM cleaner &nbsp;·&nbsp; battery saver, silent &amp; performance power modes &nbsp;·&nbsp; safe disk cleanup &nbsp;·&nbsp; live CPU, RAM &amp; temperature monitor**
+**RAM cleaner &nbsp;·&nbsp; battery saver, silent &amp; performance power modes &nbsp;·&nbsp; safe disk cleanup &nbsp;·&nbsp; startup apps manager &nbsp;·&nbsp; live CPU, RAM &amp; temperature monitor**
 
-A single 155 KB exe with no installer, ads, account or telemetry. It never goes online.
+A single 180 KB exe with no installer, ads, account or telemetry. It never goes online.
 
 <a href="https://github.com/Akshat96af/nitro/releases/latest"><img src="https://img.shields.io/github/v/release/Akshat96af/nitro?style=for-the-badge&label=download&color=D71921&labelColor=000000" alt="Download the latest Nitro release"></a>
 <img src="https://img.shields.io/badge/Windows-10%20%7C%2011-000000?style=for-the-badge&logo=windows&logoColor=white" alt="Windows 10 and 11">
@@ -23,11 +23,11 @@ A single 155 KB exe with no installer, ads, account or telemetry. It never goes 
 <table>
 <tr>
 <td width="50%" align="center"><img src="assets/opening.gif" width="100%" alt="Nitro opening animation: the dot panels ignite and the readouts decode"><br><sub>THE OPENING: PANELS IGNITE, READOUTS DECODE</sub></td>
-<td width="50%" align="center"><img src="assets/screens/main.png" width="100%" alt="Nitro home screen with power modes, Optimize, Clean Storage and live CPU, RAM and temperature meters"><br><sub>HOME: MODE, STATUS LINE, JOBS, LIVE METERS</sub></td>
+<td width="50%" align="center"><img src="assets/screens/main.png" width="100%" alt="Nitro home screen with power modes, Optimize, Clean Storage, Startup Apps and live CPU, RAM and temperature meters"><br><sub>HOME: MODE, STATUS LINE, JOBS, LIVE METERS</sub></td>
 </tr>
 </table>
 
-Nitro is a lightweight, open-source Windows optimizer for laptops. It switches power modes in one click, frees RAM and pauses background apps before a game or heavy work, and cleans junk files from your C: drive while leaving your own files alone. The whole app is one black window styled like a dot-matrix display.
+Nitro is a lightweight, open-source Windows optimizer for laptops. It switches power modes in one click, frees RAM and pauses background apps before a game or heavy work, cleans junk files from your C: drive while leaving your own files alone, and lets you turn off the apps that slow down startup. The whole app is one black window styled like a dot-matrix display.
 
 ## Features
 
@@ -58,9 +58,14 @@ Nitro scans first and lists every place biggest first. Untick what you want to k
 - Your temp files and Windows temp files (older than a day)
 - Windows Update downloads, update logs and trace logs, DISM and setup logs
 - Error reports, crash dumps and minidumps, thumbnail cache
+- Browser caches for Chrome, Edge, Brave and Firefox. Only the cache goes: you stay signed in, and cookies, passwords and history are never touched. If a browser is open, it's skipped until you close it.
 - Old Windows update versions (Windows' own component cleanup)
 
 Downloads and the Recycle Bin are optional. They stay hidden until you press *Show optional*, are never ticked for you, and need a separate *Delete forever* confirmation.
+
+### Startup apps manager
+
+Lists the apps that open when Windows starts, with who makes them and whether they start for you or for everyone on the PC. Untick one and it stops opening at startup. Nitro uses the same switch as Task Manager's Startup tab, so nothing gets uninstalled and Task Manager shows the same state. Windows' own entries aren't listed, and changes apply the next time Windows starts.
 
 ### Live CPU, RAM and temperature monitor
 
@@ -70,9 +75,13 @@ Three dot readouts sit under the jobs and update every second. They turn red whe
 
 ### Lightweight
 
-- One 155 KB exe that opens in under half a second.
+- One 180 KB exe that opens in under half a second.
 - Uses about 1% of one CPU core at rest, because it only redraws when something moves.
-- Works from the keyboard (Tab, Enter, Esc). If you turn off Windows *Animation effects*, the animations are skipped too.
+- Works from the keyboard (Tab, Enter, Esc). Animations can be turned off in Settings, and they're skipped when Windows *Animation effects* is off.
+
+### Settings and LED colours
+
+Settings stays short. Pick the LED colour (red, amber or green) and turn animations on or off. What Optimize and Clean Storage do is already set up and folded under *Advanced*, for when you want to untick something, like a service you actually use.
 
 ## Screenshots
 
@@ -83,8 +92,13 @@ Three dot readouts sit under the jobs and update every second. They turn red whe
 <td align="center" width="33%"><img src="assets/screens/optional.png" alt="Optional places Downloads and Recycle Bin, unticked by default"><br><sub>OPTIONAL PLACES</sub></td>
 </tr>
 <tr>
+<td align="center"><img src="assets/screens/startup.png" alt="Startup apps manager: turn apps that open with Windows on or off"><br><sub>STARTUP APPS</sub></td>
+<td align="center"><img src="assets/screens/settings.png" alt="Settings: LED colour, animations, and Advanced options folded away"><br><sub>SETTINGS</sub></td>
 <td align="center"><img src="assets/screens/confirm.png" alt="Delete forever confirmation shown only for optional places"><br><sub>DELETE FOREVER CONFIRMATION</sub></td>
-<td align="center"><img src="assets/screens/settings.png" alt="Settings: choose which background apps and memory areas Nitro touches"><br><sub>SETTINGS</sub></td>
+</tr>
+<tr>
+<td align="center"><img src="assets/screens/amber.png" alt="Nitro home screen with the amber LED colour"><br><sub>LED COLOUR: AMBER</sub></td>
+<td align="center"><img src="assets/screens/green.png" alt="Nitro home screen with the green LED colour"><br><sub>LED COLOUR: GREEN</sub></td>
 <td align="center"><img src="assets/icon.png" width="160" alt="Nitro app icon: a dot-matrix speed gauge"><br><sub>THE ICON: AN LED GAUGE</sub></td>
 </tr>
 </table>
@@ -113,7 +127,7 @@ cd nitro
 
 ## FAQ
 
-**Is Nitro a CCleaner alternative?** For cleaning junk files and freeing RAM, yes: it is free, open source and runs no background service. It does not clean browser data or the registry.
+**Is Nitro a CCleaner alternative?** For cleaning junk files, managing startup apps and freeing RAM, yes: it is free, open source and runs no background service. It clears browser caches but never cookies, passwords or history, and it doesn't touch the registry.
 
 **Does it make games faster?** Performance mode keeps every core awake at full turbo and frees memory before you play, which helps on laptops that throttle or run low on RAM. It does not overclock anything.
 
