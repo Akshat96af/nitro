@@ -959,16 +959,33 @@ class Dots
                 }
     }
 
+    // Length unknown (a scan): a beam sweeps the whole panel with a fading trail, passing behind the numbers
+    // and flashing them white, then comes round again.
+    void PaintScan(Graphics g, double now, AppForm app, int tc)
+    {
+        const double Period = 1700, Trail = 4;
+        double head = app.Motion ? now % Period / Period * (Cols + 22) - 3 : -99;
+        for (int c = 0; c < Cols; c++)
+        {
+            int tx = c - (Cols - tc);
+            for (int r = 0; r < 7; r++)
+            {
+                double d = head - (c + r * 0.7), i = d < 0 ? Math.Max(0, 1 + d / 1.2) : Math.Exp(-d / Trail); // slanted like the home glint
+                if (tc > 0 && tx >= 0 && DotFont.Lit(tail, tx, r)) Dot(g, c, r, Theme.Mix(color, Color.White, Math.Round(i * 0.9 * 12) / 12), 1);
+                else if (i > 0.03) Dot(g, c, r, Color.White, (0.55 + 0.3 * Math.Exp(-Math.Max(0, d) / 0.8)) * i * (0.75 + 0.25 * Noise(c, r))); // brightest at the front
+            }
+        }
+    }
+
     void PaintBar(Graphics g, double now, AppForm app, double dt)
     {
         app.More();
         int tc = DotFont.Columns(tail), barCols = Cols - (tc > 0 ? tc + 4 : 0);
-        if (frac >= 0) bar = app.Motion ? bar + (frac - bar) * (1 - Math.Exp(-dt / 140)) : frac;
+        if (frac < 0) { PaintScan(g, now, app, tc); return; }
+        bar = app.Motion ? bar + (frac - bar) * (1 - Math.Exp(-dt / 140)) : frac;
         for (int c = 0; c < barCols; c++)
         {
-            double i;
-            if (frac < 0) { double w = barCols * 0.18, pos = (now / 1500.0 % 1) * (barCols + w * 2) - w; i = Math.Max(0, 1 - Math.Abs(c - pos) / w); }
-            else { double edge = bar * barCols; i = c < edge - 1 ? 0.62 : c < edge ? 1 : 0; }
+            double edge = bar * barCols, i = c < edge - 1 ? 0.62 : c < edge ? 1 : 0;
             if (i <= 0) continue;
             Color col = i >= 1 ? Color.White : color;
             for (int r = 1; r < 6; r++) Dot(g, c, r, col, i);
