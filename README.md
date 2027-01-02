@@ -43,6 +43,8 @@ Nitro is a lightweight, open-source Windows optimizer for laptops. It switches p
 
 Each mode is a real Windows power plan (`Nitro - Battery`, `Nitro - Silent`, `Nitro - Performance`), so it keeps working after Nitro closes. Modes **never touch your screen-off, sleep, lid or brightness settings**: those are copied from the plan you were on. On HP laptops that support it, a mode also sets the fan profile (quiet or performance).
 
+The display lights up in the colour of the mode you're in: yellow for Battery, green for Silent, red for Performance. If you're on a plan of your own, it stays white. Warnings like a hot CPU or the Delete button stay red in every mode.
+
 ### Optimize: free RAM and pause background apps
 
 Press it before a game or a long compile:
