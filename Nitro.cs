@@ -658,7 +658,7 @@ static class Settings
     public static readonly string LogPath = Path.Combine(Dir, "log.txt");
     static readonly string FilePath = Path.Combine(Dir, "settings.txt");
     public static string ExtraApps = "";
-    public static bool Animations = true;
+    public static bool Animations = true, Fahrenheit;
     static readonly Dictionary<string, double> times = new Dictionary<string, double>(); // last run length per job, for time estimates
     static List<Option> loaded;
 
@@ -672,6 +672,7 @@ static class Settings
             string k = line.Substring(0, i), v = line.Substring(i + 1);
             if (k == "extra.apps") { ExtraApps = v; continue; }
             if (k == "ui.animations") { Animations = v != "0"; continue; }
+            if (k == "ui.fahrenheit") { Fahrenheit = v == "1"; continue; }
             double sec; if (k.StartsWith("time.") && double.TryParse(v, System.Globalization.NumberStyles.Float, System.Globalization.CultureInfo.InvariantCulture, out sec)) { times[k] = sec; continue; }
             var o = opts.FirstOrDefault(x => x.Key == k); if (o != null && !o.Optional) o.On = v == "1";
         }
@@ -685,7 +686,7 @@ static class Settings
         Directory.CreateDirectory(Dir);
         var lines = opts.Where(o => !o.Optional).Select(o => o.Key + "=" + (o.On ? "1" : "0")).ToList();
         lines.Add("extra.apps=" + ExtraApps);
-        lines.Add("ui.animations=" + (Animations ? "1" : "0"));
+        lines.Add("ui.animations=" + (Animations ? "1" : "0")); lines.Add("ui.fahrenheit=" + (Fahrenheit ? "1" : "0"));
         lines.AddRange(times.Select(p => p.Key + "=" + p.Value.ToString("0.0", System.Globalization.CultureInfo.InvariantCulture)));
         File.WriteAllLines(FilePath, lines);
     }
@@ -1640,7 +1641,7 @@ class HomeView : View
         kick = -1; int t = Sensors.C; SetMeter(2, t, t >= 85, now);
         if (kick >= 0 && Running == null && App.Current == this && App.Confirm == null) App.Kick(kick);
     }
-    static string Reading(int i, int v) { return v < 0 ? "--" : i == 2 ? v + "\u00B0C" : v + "%"; }
+    public static string Reading(int i, int v) { return v < 0 ? "--" : i != 2 ? v + "%" : Settings.Fahrenheit ? (int)Math.Round(v * 1.8 + 32) + "\u00B0F" : v + "\u00B0C"; }
     void SetMeter(int i, int v, bool hot, double start)
     {
         string text = Reading(i, v); double lv = v < 0 ? 0 : Math.Min(100, v) / 100.0; Color c = hot ? Theme.Signal : Theme.Ink;
@@ -2155,7 +2156,7 @@ class SettingsView : View
     {
         DotFont.Draw(g, "SETTINGS", 32, 64, 4, Theme.Ink);
         Theme.Write(g, error ?? "Nitro works as it is. Fine-tune what it does under Advanced.", Theme.Body, new Rectangle(32, 100, 536, 18), error != null ? Theme.Ink : Theme.Muted, TextFormatFlags.EndEllipsis);
-        int adv = 26 + RowH; // where the Advanced heading starts
+        int adv = 26 + 2 * RowH; // where the Advanced heading starts
         list.Content = adv + HeadH + RowH + (advanced ? items.Sum(it => it is string ? HeadH : RowH) : 0);
         if (reveal) { list.Reveal(adv, adv + list.R.Height); reveal = false; } // opening Advanced brings it to the top
         list.Step(App);
@@ -2164,6 +2165,8 @@ class SettingsView : View
         Head(g, "General", ref y, 26);
         Row(g, "set.motion", "Animations", Settings.Animations, y, Theme.Animate ? null : "OFF IN WINDOWS",
             () => { Settings.Animations = !Settings.Animations; App.Motion = Theme.Animate && Settings.Animations; Save(); });
+        y += RowH;
+        Row(g, "set.fahrenheit", "Show temperature in \u00B0F", Settings.Fahrenheit, y, null, () => { Settings.Fahrenheit = !Settings.Fahrenheit; Save(); });
         y += RowH;
         Head(g, "Advanced", ref y, HeadH);
         Fold(g, y); y += RowH;
