@@ -41,7 +41,7 @@ Nitro is a lightweight, open-source Windows optimizer for laptops. It switches p
 | **Silent** | Quiet: turbo off, cool CPU, background paused, so the fan winds down fast. |
 | **Performance** | Game-ready: full turbo, all cores awake, background paused, memory freed. |
 
-Each mode is a real Windows power plan (`Nitro - Battery`, `Nitro - Silent`, `Nitro - Performance`), so it keeps working after Nitro closes. Modes **never touch your screen-off, sleep, lid or brightness settings**: those are copied from the plan you were on. On HP laptops that support it, a mode also sets the fan profile (quiet or performance).
+Each mode is a real Windows power plan (`Nitro - Battery`, `Nitro - Silent`, `Nitro - Performance`), so it keeps working after Nitro closes. Modes **never touch your screen-off, sleep, lid or brightness settings**: those are copied from the plan you were on. On HP laptops that support it, a mode also sets the fan profile (quiet or performance, or HP's Cool profile for Silent and Battery if you turn it on in Settings).
 
 The display lights up in the colour of the mode you're in: yellow for Battery, green for Silent, red for Performance. If you're on a plan of your own, it stays white. Warnings like a hot CPU or the Delete button stay red in every mode.
 
@@ -73,7 +73,7 @@ Lists the apps that open when Windows starts, with who makes them and whether th
 
 <img src="assets/meters.svg" width="100%" alt="Live CPU usage, RAM usage and CPU temperature meters as dot-matrix readouts">
 
-Three dot readouts sit under the jobs and update every second. They turn red when CPU or RAM passes 90% or the temperature passes 85 °C. The line under the mode name cycles live facts every 4 s (free RAM, CPU clock speed, free space on C:, battery, uptime, process count) and turns into a short step-by-step log while a job runs.
+Three dot readouts sit under the jobs and update every second. They turn red when CPU or RAM passes 90% or the temperature passes 85 °C. Temperature can show in °F instead. The line under the mode name cycles live facts every 4 s (free RAM, CPU clock speed, free space on C:, battery, uptime, process count) and turns into a short step-by-step log while a job runs.
 
 ### Lightweight
 
@@ -81,9 +81,16 @@ Three dot readouts sit under the jobs and update every second. They turn red whe
 - Uses about 1% of one CPU core at rest, because it only redraws when something moves.
 - Works from the keyboard (Tab, Enter, Esc). Animations can be turned off in Settings, and they're skipped when Windows *Animation effects* is off.
 
-### Settings and LED colours
+### Settings
 
-Settings stays short. Pick the LED colour (red, amber or green) and turn animations on or off. What Optimize and Clean Storage do is already set up and folded under *Advanced*, for when you want to untick something, like a service you actually use.
+Settings stays short:
+
+- Animations on or off, and temperature in °C or °F.
+- On HP laptops with fan profiles: use HP's Cool profile in Silent and Battery instead of Quiet.
+- Open or clear the activity log, where every job writes what it did.
+- Reset all settings to how Nitro ships. It takes two clicks, so a stray one changes nothing.
+
+What Optimize and Clean Storage do is already set up and folded under *Additional settings*, for when you want to untick something, like a service you actually use.
 
 ## Screenshots
 
