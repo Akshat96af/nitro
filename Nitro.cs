@@ -2487,6 +2487,8 @@ static class Program
             check(modes[0].Settings.Any(s => s[1].StartsWith("be337238") && s[2] == "0") && modes[2].Settings.Any(s => s[1].StartsWith("be337238") && s[2] == "2"), "turbo off in Battery, on in Performance");
             check(modes[0].Work == PowerModes.Work.Pause && modes[1].Work == PowerModes.Work.Pause && modes[2].Work == PowerModes.Work.Optimize, "Battery and Silent pause background, Performance runs Optimize");
             check(modes[1].Fan == HpFan.Quiet && modes[2].Fan == HpFan.Performance, "Silent asks for the quiet fan, Performance for the fast one");
+            Settings.CoolFan = true; int coolS = HpFan.For(modes[1]), coolB = HpFan.For(modes[0]), coolP = HpFan.For(modes[2]); Settings.CoolFan = false;
+            check(coolS == HpFan.Cool && coolB == HpFan.Cool && coolP == HpFan.Performance && HpFan.For(modes[1]) == HpFan.Quiet, "Cool fan option swaps Quiet for Cool and leaves Performance alone");
             var yours = new HashSet<string>(PowerModes.Yours.Select(y => y[1]));
             check(yours.Contains("3c0bc021-c8a8-4e07-a973-6b14cbcb2b7e") && yours.Contains("29f6c1db-86da-48c5-9fdb-f2b67b1f44da") && yours.Contains("aded5e82-b909-4619-9949-f5d71dac0bcb"),
                 "screen-off, sleep and brightness are kept from your plan");
