@@ -102,12 +102,12 @@ What Optimize and Clean Storage do is already set up and folded under *Additiona
 </tr>
 <tr>
 <td align="center"><img src="assets/screens/startup.png" alt="Startup apps manager: turn apps that open with Windows on or off"><br><sub>STARTUP APPS</sub></td>
-<td align="center"><img src="assets/screens/settings.png" alt="Settings: LED colour, animations, and Advanced options folded away"><br><sub>SETTINGS</sub></td>
+<td align="center"><img src="assets/screens/settings.png" alt="Settings: animations, temperature unit, activity log, Additional settings and reset"><br><sub>SETTINGS</sub></td>
 <td align="center"><img src="assets/screens/confirm.png" alt="Delete forever confirmation shown only for optional places"><br><sub>DELETE FOREVER CONFIRMATION</sub></td>
 </tr>
 <tr>
-<td align="center"><img src="assets/screens/amber.png" alt="Nitro home screen with the amber LED colour"><br><sub>LED COLOUR: AMBER</sub></td>
-<td align="center"><img src="assets/screens/green.png" alt="Nitro home screen with the green LED colour"><br><sub>LED COLOUR: GREEN</sub></td>
+<td align="center"><img src="assets/screens/battery.png" alt="Nitro home screen in Battery mode, lit yellow"><br><sub>BATTERY MODE: YELLOW</sub></td>
+<td align="center"><img src="assets/screens/silent.png" alt="Nitro home screen in Silent mode, lit green"><br><sub>SILENT MODE: GREEN</sub></td>
 <td align="center"><img src="assets/icon.png" width="160" alt="Nitro app icon: a dot-matrix speed gauge"><br><sub>THE ICON: AN LED GAUGE</sub></td>
 </tr>
 </table>
