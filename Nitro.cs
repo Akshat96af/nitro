@@ -2129,7 +2129,7 @@ class SettingsView : View
     readonly List<object> items = new List<object>(); // Advanced: group name (string) or Option
     readonly Scroller list = new Scroller { R = new Rectangle(32, 132, 536, AppForm.H - 120 - 132) };
     readonly Rectangle box = new Rectangle(32, AppForm.H - 84, 536, 36);
-    string error; bool advanced, reveal; long logSize = -1;
+    string error; bool advanced, reveal, cleared; long logSize = -1;
     const int RowH = 36, HeadH = 40;
 
     static string Group(Option o) { return o.Key.StartsWith("mem.") ? "Memory" : o.IsStorage ? "Clean Storage starts with these ticked" : "Background apps"; }
@@ -2151,14 +2151,14 @@ class SettingsView : View
         f.GotFocus += (s, e) => app.Kick(); f.LostFocus += (s, e) => app.Kick();
     }
     void Save() { try { Settings.Save(App.Opts); error = null; App.Home.Saved = true; } catch (Exception ex) { error = "Could not save settings: " + ex.Message; } App.Kick(); }
-    public override void Enter(bool fresh) { if (fresh) { list.Reset(); advanced = false; } LogSize(); }
+    public override void Enter(bool fresh) { if (fresh) { list.Reset(); advanced = false; } cleared = false; LogSize(); }
     void LogSize() { try { var f = new FileInfo(Settings.LogPath); logSize = f.Exists ? f.Length : -1; } catch { logSize = -1; } }
 
     public override void Paint(Graphics g, double now)
     {
         DotFont.Draw(g, "SETTINGS", 32, 64, 4, Theme.Ink);
         Theme.Write(g, error ?? "Nitro works as it is. Fine-tune what it does under Advanced.", Theme.Body, new Rectangle(32, 100, 536, 18), error != null ? Theme.Ink : Theme.Muted, TextFormatFlags.EndEllipsis);
-        int adv = 26 + 2 * RowH + HeadH + RowH; // General and Activity log, then the Advanced heading
+        int adv = 26 + 2 * RowH + HeadH + 2 * RowH; // General and Activity log, then the Advanced heading
         list.Content = adv + HeadH + RowH + (advanced ? items.Sum(it => it is string ? HeadH : RowH) : 0);
         if (reveal) { list.Reveal(adv, adv + list.R.Height); reveal = false; } // opening Advanced brings it to the top
         list.Step(App);
@@ -2172,6 +2172,7 @@ class SettingsView : View
         y += RowH;
         Head(g, "Activity log", ref y, HeadH);
         Act(g, "log.open", "Open the log", logSize > 0 ? Theme.Bytes(logSize) : "EMPTY", y, OpenLog); y += RowH;
+        Act(g, "log.clear", "Clear the log", cleared ? "CLEARED" : null, y, ClearLog); y += RowH;
         Head(g, "Advanced", ref y, HeadH);
         Fold(g, y); y += RowH;
         if (advanced)
@@ -2222,7 +2223,7 @@ class SettingsView : View
         int sy = list.ScreenY(y), x = list.R.X, w = list.Inner;
         double h = Hover(g, id, x, sy, w, RowH, y, click);
         Theme.Write(g, label, Theme.Body14, new Rectangle(x + 34, sy, w - 38 - 140, RowH), Theme.Ink, TextFormatFlags.VerticalCenter | TextFormatFlags.EndEllipsis);
-        Theme.Write(g, note, Theme.Label, new Rectangle(x + w - 148, sy, 140, RowH), Theme.Mix(Theme.Muted, Theme.Ink, h), TextFormatFlags.Right | TextFormatFlags.VerticalCenter);
+        if (note != null) Theme.Write(g, note, Theme.Label, new Rectangle(x + w - 148, sy, 140, RowH), Theme.Mix(Theme.Muted, Theme.Ink, h), TextFormatFlags.Right | TextFormatFlags.VerticalCenter);
     }
     // Every job writes what it did to log.txt; this opens it in Notepad.
     void OpenLog()
@@ -2230,6 +2231,12 @@ class SettingsView : View
         LogSize(); if (logSize <= 0) { App.Kick(); return; }
         try { Process.Start("notepad.exe", "\"" + Settings.LogPath + "\""); error = null; } catch (Exception e) { error = "Could not open the log: " + e.Message; }
         App.Kick();
+    }
+    // Deletes log.txt; the next job starts a new one.
+    void ClearLog()
+    {
+        try { if (File.Exists(Settings.LogPath)) File.Delete(Settings.LogPath); cleared = true; error = null; } catch (Exception e) { error = "Could not clear the log: " + e.Message; }
+        LogSize(); App.Kick();
     }
     // Opens and closes the Advanced list; a dot chevron points right when closed, down when open.
     void Fold(Graphics g, int y)
