@@ -320,6 +320,12 @@ static class HpFan
 {
     public const int Performance = 0, Default = 1, Cool = 2, Quiet = 3;
     public static string Name(int p) { return p == Performance ? "Performance" : p == Cool ? "Cool" : p == Quiet ? "Quiet" : "Default"; }
+    public static volatile int Present = -1; // 1 when this laptop has the profiles; checked once in the background at start
+    public static int For(PowerModes.Mode m) { return m.Fan == Quiet && Settings.CoolFan ? Cool : m.Fan; } // Silent and Battery can trade Quiet for Cool
+    public static void Apply(PowerModes.Mode m) // now, off the UI thread: the firmware call takes a moment
+    {
+        System.Threading.ThreadPool.QueueUserWorkItem(_ => { var log = new List<string>(); var err = new List<string>(); try { Set(For(m), log); } catch (Exception e) { err.Add(e.Message); } Settings.Log("Fan profile", log, err); });
+    }
 
     static ManagementBaseObject Call(int command, byte[] data, string method)
     {
@@ -658,7 +664,7 @@ static class Settings
     public static readonly string LogPath = Path.Combine(Dir, "log.txt");
     static readonly string FilePath = Path.Combine(Dir, "settings.txt");
     public static string ExtraApps = "";
-    public static bool Animations = true, Fahrenheit;
+    public static bool Animations = true, Fahrenheit, CoolFan;
     static readonly Dictionary<string, double> times = new Dictionary<string, double>(); // last run length per job, for time estimates
     static List<Option> loaded;
 
@@ -673,6 +679,7 @@ static class Settings
             if (k == "extra.apps") { ExtraApps = v; continue; }
             if (k == "ui.animations") { Animations = v != "0"; continue; }
             if (k == "ui.fahrenheit") { Fahrenheit = v == "1"; continue; }
+            if (k == "fan.cool") { CoolFan = v == "1"; continue; }
             double sec; if (k.StartsWith("time.") && double.TryParse(v, System.Globalization.NumberStyles.Float, System.Globalization.CultureInfo.InvariantCulture, out sec)) { times[k] = sec; continue; }
             var o = opts.FirstOrDefault(x => x.Key == k); if (o != null && !o.Optional) o.On = v == "1";
         }
@@ -682,7 +689,7 @@ static class Settings
     public static void Reset(List<Option> opts)
     {
         foreach (var o in opts) if (!o.Optional) o.On = o.Default;
-        Animations = true; Fahrenheit = false; ExtraApps = "";
+        Animations = true; Fahrenheit = CoolFan = false; ExtraApps = "";
     }
 
     public static double Seconds(string job, double fallback) { double s; return times.TryGetValue("time." + job, out s) ? s : fallback; }
@@ -693,7 +700,7 @@ static class Settings
         Directory.CreateDirectory(Dir);
         var lines = opts.Where(o => !o.Optional).Select(o => o.Key + "=" + (o.On ? "1" : "0")).ToList();
         lines.Add("extra.apps=" + ExtraApps);
-        lines.Add("ui.animations=" + (Animations ? "1" : "0")); lines.Add("ui.fahrenheit=" + (Fahrenheit ? "1" : "0"));
+        lines.Add("ui.animations=" + (Animations ? "1" : "0")); lines.Add("ui.fahrenheit=" + (Fahrenheit ? "1" : "0")); lines.Add("fan.cool=" + (CoolFan ? "1" : "0"));
         lines.AddRange(times.Select(p => p.Key + "=" + p.Value.ToString("0.0", System.Globalization.CultureInfo.InvariantCulture)));
         File.WriteAllLines(FilePath, lines);
     }
@@ -1199,6 +1206,7 @@ class AppForm : Form
     public AppForm()
     {
         Settings.Load(Opts); Motion = Theme.Animate && Settings.Animations;
+        System.Threading.ThreadPool.QueueUserWorkItem(_ => HpFan.Present = HpFan.Read() >= 0 ? 1 : 0);
         Text = "Nitro"; StartPosition = FormStartPosition.CenterScreen; ClientSize = new Size(W, H);
         FormBorderStyle = FormBorderStyle.FixedSingle; MaximizeBox = false; BackColor = Theme.Ground; ForeColor = Theme.Ink; KeyPreview = true;
         SetStyle(ControlStyles.OptimizedDoubleBuffer | ControlStyles.AllPaintingInWmPaint | ControlStyles.UserPaint | ControlStyles.Opaque, true);
@@ -1533,7 +1541,7 @@ class HomeView : View
 {
     public readonly Dots Big = new Dots(8, 67) { X = 32, Y = 84, PowerAt = 1e9 }, Small = new Dots(4, 134) { X = 32, Y = 164, PowerAt = 1e9 }; // dark until Boot
     public string Caption = ""; public Job Running;
-    int mode = -1; double restAt, glintAt = -1e9, nextGlint;
+    int mode = -1; public int ModeIndex { get { return mode; } } double restAt, glintAt = -1e9, nextGlint;
     const int TrackY = 256, TrackH = 92, RowY = 364, RowH = 80, FootY = 628;
     const double Seg = 536 / 3.0;
     public bool Saved; // Settings changed something: say so on the way back
@@ -1878,7 +1886,7 @@ class HomeView : View
         var m = PowerModes.All[i]; mode = i; long before = 0;
         var steps = new List<Option> {
             new Option("x", "Power plan: " + m.Name, true, l => PowerModes.Apply(m, l)),
-            new Option("x", "Setting the fan profile", true, l => { if (m.Fan >= 0) HpFan.Set(m.Fan, l); }) };
+            new Option("x", "Setting the fan profile", true, l => { int fan = HpFan.For(m); if (fan >= 0) HpFan.Set(fan, l); }) };
         if (m.Work == PowerModes.Work.Pause) steps.AddRange(App.Opts.Where(o => o.On && o.Key.StartsWith("svc.")));
         if (m.Work == PowerModes.Work.Optimize) steps.AddRange(OptimizeSteps());
         Start(new Job { Key = "mode." + m.Name.ToLowerInvariant(), Row = "" }, "Switching to " + m.Name, "Power mode: " + m.Name,
@@ -2165,7 +2173,7 @@ class SettingsView : View
     {
         DotFont.Draw(g, "SETTINGS", 32, 64, 4, Theme.Ink);
         Theme.Write(g, error ?? "Nitro works as it is. Fine-tune what it does under Advanced.", Theme.Body, new Rectangle(32, 100, 536, 18), error != null ? Theme.Ink : Theme.Muted, TextFormatFlags.EndEllipsis);
-        int adv = 26 + 2 * RowH + HeadH + 2 * RowH; // General and Activity log, then the Advanced heading
+        int adv = 26 + (HpFan.Present == 1 ? 3 : 2) * RowH + HeadH + 2 * RowH; // General and Activity log, then the Advanced heading
         list.Content = adv + HeadH + RowH + (advanced ? items.Sum(it => it is string ? HeadH : RowH) : 0) + HeadH + RowH; // Reset comes last
         if (reveal) { list.Reveal(adv, adv + list.R.Height); reveal = false; } // opening Advanced brings it to the top
         list.Step(App);
@@ -2177,6 +2185,15 @@ class SettingsView : View
         y += RowH;
         Row(g, "set.fahrenheit", "Show temperature in \u00B0F", Settings.Fahrenheit, y, null, () => { Settings.Fahrenheit = !Settings.Fahrenheit; Save(); });
         y += RowH;
+        if (HpFan.Present == 1)
+        {
+            Row(g, "set.coolfan", "Cool fan profile in Silent and Battery", Settings.CoolFan, y, "HP", () =>
+            {
+                Settings.CoolFan = !Settings.CoolFan; Save();
+                int m = App.Home.ModeIndex; if (m >= 0 && PowerModes.All[m].Fan == HpFan.Quiet) HpFan.Apply(PowerModes.All[m]); // in Silent or Battery now: switch the fan now
+            });
+            y += RowH;
+        }
         Head(g, "Activity log", ref y, HeadH);
         Act(g, "log.open", "Open the log", logSize > 0 ? Theme.Bytes(logSize) : "EMPTY", y, OpenLog); y += RowH;
         Act(g, "log.clear", "Clear the log", cleared ? "CLEARED" : null, y, ClearLog); y += RowH;
