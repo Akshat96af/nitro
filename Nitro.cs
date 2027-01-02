@@ -233,28 +233,28 @@ static class PowerModes
     public enum Work { None, Pause, Optimize }
     public class Mode
     {
-        public string Name, Guid, Blurb; public Work Work; public int Fan = -1; public List<string[]> Settings = new List<string[]>();
+        public string Name, Guid, Blurb; public Work Work; public int Fan = -1; public Color Led; public List<string[]> Settings = new List<string[]>();
         public Mode S(string sub, string id, int ac, int dc) { Settings.Add(new[] { sub, id, ac.ToString(), dc.ToString(), "0" }); return this; } // required
         public Mode O(string sub, string id, int ac, int dc) { Settings.Add(new[] { sub, id, ac.ToString(), dc.ToString(), "1" }); return this; } // skipped if unsupported
     }
 
-    static Mode Base(string name, string guid, string blurb, Work work, int fan)
+    static Mode Base(string name, string guid, string blurb, Work work, int fan, Color led)
     {
-        return new Mode { Name = name, Guid = guid, Blurb = blurb, Work = work, Fan = fan }
+        return new Mode { Name = name, Guid = guid, Blurb = blurb, Work = work, Fan = fan, Led = led }
             .S(Cpu, MinState, 5, 5).S(Cpu, Idle, 0, 0).O(Video, Adaptive, 0, 0);
     }
 
     public static readonly Mode[] All = {
         // Like Windows' power saver: turbo off, CPU capped on battery, Energy Saver always on when unplugged.
-        Base("Battery", "6b1d2a3e-0f4c-4c1e-9a51-5b0e7c1a0b01", "Longest battery: turbo off, CPU capped on battery, Energy Saver on, background paused.", Work.Pause, HpFan.Quiet)
+        Base("Battery", "6b1d2a3e-0f4c-4c1e-9a51-5b0e7c1a0b01", "Longest battery: turbo off, CPU capped on battery, Energy Saver on, background paused.", Work.Pause, HpFan.Quiet, Color.FromArgb(0xFF, 0xC4, 0x00)) // yellow
             .S(Cpu, Turbo, 0, 0).S(Cpu, Epp, 90, 100).S(Cpu, MaxState, 100, 70).S(Cpu, Cooling, 0, 0)
             .O(Pci, Aspm, 2, 2).O(Wifi, WifiSave, 3, 3).O(Gfx, GfxPlan, 0, 0).O(Saver, SaverAt, 100, 100).O(Usb, UsbSuspend, 1, 1),
         // Quiet fast: lower clocks at once and stop background disk/CPU work, so heat and fan drop quickly. Screen stays bright.
-        Base("Silent", "6b1d2a3e-0f4c-4c1e-9a51-5b0e7c1a0b02", "Quiet: turbo off, cool CPU, background paused, so the fan winds down fast.", Work.Pause, HpFan.Quiet)
+        Base("Silent", "6b1d2a3e-0f4c-4c1e-9a51-5b0e7c1a0b02", "Quiet: turbo off, cool CPU, background paused, so the fan winds down fast.", Work.Pause, HpFan.Quiet, Color.FromArgb(0x2F, 0xD3, 0x6F)) // green
             .S(Cpu, Turbo, 0, 0).S(Cpu, Epp, 80, 90).S(Cpu, MaxState, 100, 100).S(Cpu, Cooling, 0, 0)
             .O(Pci, Aspm, 1, 2).O(Wifi, WifiSave, 0, 2).O(Gfx, GfxPlan, 2, 2).O(Usb, UsbSuspend, 1, 1),
         // Game-ready: full turbo, every core awake, nothing put to sleep, then the Optimize run frees memory.
-        Base("Performance", "6b1d2a3e-0f4c-4c1e-9a51-5b0e7c1a0b03", "Game-ready: full turbo, all cores awake, background paused, memory freed.", Work.Optimize, HpFan.Performance)
+        Base("Performance", "6b1d2a3e-0f4c-4c1e-9a51-5b0e7c1a0b03", "Game-ready: full turbo, all cores awake, background paused, memory freed.", Work.Optimize, HpFan.Performance, Color.FromArgb(0xD7, 0x19, 0x21)) // red
             .S(Cpu, Turbo, 2, 2).S(Cpu, Epp, 0, 10).S(Cpu, MaxState, 100, 100).S(Cpu, Cooling, 1, 1).O(Cpu, Cores, 100, 100)
             .O(Pci, Aspm, 0, 1).O(Wifi, WifiSave, 0, 0).O(Gfx, GfxPlan, 2, 2).O(Usb, UsbSuspend, 0, 1),
     };
