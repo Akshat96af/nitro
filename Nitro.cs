@@ -2442,6 +2442,8 @@ static class Program
             int cpu1 = Native.CpuLoad(); Thread.Sleep(200); int cpu2 = Native.CpuLoad(), ram = Native.MemoryLoad();
             check(cpu1 >= 0 && cpu1 <= 100 && cpu2 >= 0 && cpu2 <= 100 && ram > 0 && ram <= 100, "CPU and RAM meters read 0-100% (now CPU " + cpu2 + "%, RAM " + ram + "%)");
             check(DotFont.Clean("75\u00B0C") == "75\u00B0C" && new Dots(4, 42).MaxChars >= 4, "temperature fits its readout (75\u00B0C)");
+            Settings.Fahrenheit = true; string hotF = HomeView.Reading(2, 105); Settings.Fahrenheit = false;
+            check(hotF == "221\u00B0F" && DotFont.Clean(hotF) == hotF && hotF.Length <= new Dots(4, 42).MaxChars && HomeView.Reading(2, 75) == "75\u00B0C", "temperature in \u00B0F converts and fits its readout (105\u00B0C = " + hotF + ")");
             var sw = Stopwatch.StartNew(); int temp = Sensors.Read();
             r.Add("INFO  Temperature: " + (temp >= 0 ? temp + " C (hottest ACPI thermal zone)" : "no sensor Windows can read; the meter shows --") + ", read in " + sw.ElapsedMilliseconds + " ms");
             Sensors.MHz = Sensors.ReadMHz(); r.Add("INFO  CPU clock: " + (Sensors.MHz > 0 ? Sensors.MHz + " MHz" : "not reported; that fact is skipped"));
