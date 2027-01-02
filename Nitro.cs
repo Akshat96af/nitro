@@ -2248,8 +2248,8 @@ class SettingsView : View
         if (!list.Visible(y, RowH)) return;
         int sy = list.ScreenY(y), x = list.R.X, w = list.Inner;
         double h = Hover(g, id, x, sy, w, RowH, y, click);
-        Theme.Write(g, label, Theme.Body14, new Rectangle(x + 34, sy, w - 38 - 140, RowH), Theme.Ink, TextFormatFlags.VerticalCenter | TextFormatFlags.EndEllipsis);
-        if (note != null) Theme.Write(g, note, Theme.Label, new Rectangle(x + w - 148, sy, 140, RowH), Theme.Mix(Theme.Muted, Theme.Ink, h), TextFormatFlags.Right | TextFormatFlags.VerticalCenter);
+        Theme.Write(g, label, Theme.Body14, new Rectangle(x + 34, sy, w - 38 - 220, RowH), Theme.Ink, TextFormatFlags.VerticalCenter | TextFormatFlags.EndEllipsis);
+        if (note != null) Theme.Write(g, note, Theme.Label, new Rectangle(x + w - 228, sy, 220, RowH), Theme.Mix(Theme.Muted, Theme.Ink, h), TextFormatFlags.Right | TextFormatFlags.VerticalCenter);
     }
     // Every job writes what it did to log.txt; this opens it in Notepad.
     void OpenLog()
