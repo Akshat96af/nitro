@@ -24,8 +24,8 @@ using Microsoft.Win32.SafeHandles;
 
 class Option
 {
-    public string Key, Label; public bool On; public Action<List<string>> Run;
-    public Option(string key, string label, bool on, Action<List<string>> run) { Key = key; Label = label; On = on; Run = run; }
+    public string Key, Label; public bool On, Default; public Action<List<string>> Run;
+    public Option(string key, string label, bool on, Action<List<string>> run) { Key = key; Label = label; On = Default = on; Run = run; }
     public bool IsStorage { get { return Key.StartsWith("disk."); } }
     public List<Target> Targets = new List<Target>(); // storage only: the places it cleans
     public bool Optional { get { return Targets.Count > 0 && Targets.All(t => t.Optional); } } // never pre-ticked, not in Settings
@@ -676,6 +676,13 @@ static class Settings
             double sec; if (k.StartsWith("time.") && double.TryParse(v, System.Globalization.NumberStyles.Float, System.Globalization.CultureInfo.InvariantCulture, out sec)) { times[k] = sec; continue; }
             var o = opts.FirstOrDefault(x => x.Key == k); if (o != null && !o.Optional) o.On = v == "1";
         }
+    }
+
+    // Back to how Nitro ships; job time estimates are kept. Nothing is saved until the caller saves.
+    public static void Reset(List<Option> opts)
+    {
+        foreach (var o in opts) if (!o.Optional) o.On = o.Default;
+        Animations = true; Fahrenheit = false; ExtraApps = "";
     }
 
     public static double Seconds(string job, double fallback) { double s; return times.TryGetValue("time." + job, out s) ? s : fallback; }
@@ -2129,7 +2136,7 @@ class SettingsView : View
     readonly List<object> items = new List<object>(); // Advanced: group name (string) or Option
     readonly Scroller list = new Scroller { R = new Rectangle(32, 132, 536, AppForm.H - 120 - 132) };
     readonly Rectangle box = new Rectangle(32, AppForm.H - 84, 536, 36);
-    string error; bool advanced, reveal, cleared; long logSize = -1;
+    string error; bool advanced, reveal, cleared; int reset; long logSize = -1; // reset: 1 asked once, 2 done
     const int RowH = 36, HeadH = 40;
 
     static string Group(Option o) { return o.Key.StartsWith("mem.") ? "Memory" : o.IsStorage ? "Clean Storage starts with these ticked" : "Background apps"; }
@@ -2151,7 +2158,7 @@ class SettingsView : View
         f.GotFocus += (s, e) => app.Kick(); f.LostFocus += (s, e) => app.Kick();
     }
     void Save() { try { Settings.Save(App.Opts); error = null; App.Home.Saved = true; } catch (Exception ex) { error = "Could not save settings: " + ex.Message; } App.Kick(); }
-    public override void Enter(bool fresh) { if (fresh) { list.Reset(); advanced = false; } cleared = false; LogSize(); }
+    public override void Enter(bool fresh) { if (fresh) { list.Reset(); advanced = false; } cleared = false; reset = 0; LogSize(); }
     void LogSize() { try { var f = new FileInfo(Settings.LogPath); logSize = f.Exists ? f.Length : -1; } catch { logSize = -1; } }
 
     public override void Paint(Graphics g, double now)
@@ -2159,7 +2166,7 @@ class SettingsView : View
         DotFont.Draw(g, "SETTINGS", 32, 64, 4, Theme.Ink);
         Theme.Write(g, error ?? "Nitro works as it is. Fine-tune what it does under Advanced.", Theme.Body, new Rectangle(32, 100, 536, 18), error != null ? Theme.Ink : Theme.Muted, TextFormatFlags.EndEllipsis);
         int adv = 26 + 2 * RowH + HeadH + 2 * RowH; // General and Activity log, then the Advanced heading
-        list.Content = adv + HeadH + RowH + (advanced ? items.Sum(it => it is string ? HeadH : RowH) : 0);
+        list.Content = adv + HeadH + RowH + (advanced ? items.Sum(it => it is string ? HeadH : RowH) : 0) + HeadH + RowH; // Reset comes last
         if (reveal) { list.Reveal(adv, adv + list.R.Height); reveal = false; } // opening Advanced brings it to the top
         list.Step(App);
         var s = g.Save(); g.SetClip(list.R);
@@ -2183,6 +2190,8 @@ class SettingsView : View
                 Row(g, "opt:" + o.Key, Plain(o.Label), o.On, y, null, () => { o.On = !o.On; Save(); });
                 y += RowH;
             }
+        Head(g, "Reset", ref y, HeadH);
+        Act(g, "reset", "Reset all settings", reset == 1 ? "CLICK AGAIN TO RESET" : reset == 2 ? "DONE" : null, y, ResetAll); y += RowH;
         g.Restore(s);
         list.PaintBar(g, App, "setbar");
         using (var p = new Pen(Theme.Hair)) g.DrawLine(p, 32, AppForm.H - 114, 568, AppForm.H - 114);
@@ -2237,6 +2246,13 @@ class SettingsView : View
     {
         try { if (File.Exists(Settings.LogPath)) File.Delete(Settings.LogPath); cleared = true; error = null; } catch (Exception e) { error = "Could not clear the log: " + e.Message; }
         LogSize(); App.Kick();
+    }
+    // Two clicks, so a stray one changes nothing.
+    void ResetAll()
+    {
+        if (reset != 1) { reset = 1; App.Kick(); return; }
+        Settings.Reset(App.Opts); App.Field.Text = ""; App.Motion = Theme.Animate && Settings.Animations;
+        Save(); reset = 2;
     }
     // Opens and closes the Advanced list; a dot chevron points right when closed, down when open.
     void Fold(Graphics g, int y)
