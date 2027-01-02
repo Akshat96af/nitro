@@ -1568,6 +1568,7 @@ class HomeView : View
     public override void Enter(bool fresh)
     {
         if (Saved) { Saved = false; Note("SETTINGS SAVED", Theme.Ink, App.Now + 300); } // after the slide back
+        SetMeter(2, val[2], high[2], App.Now); // the temperature unit may have changed
     }
 
     // Live meters under the jobs: a number, and a row of dots for the level. Red when high.
