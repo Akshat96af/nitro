@@ -658,7 +658,7 @@ static class Settings
     public static readonly string LogPath = Path.Combine(Dir, "log.txt");
     static readonly string FilePath = Path.Combine(Dir, "settings.txt");
     public static string ExtraApps = "";
-    public static int Accent; public static bool Animations = true;
+    public static bool Animations = true;
     static readonly Dictionary<string, double> times = new Dictionary<string, double>(); // last run length per job, for time estimates
     static List<Option> loaded;
 
@@ -671,7 +671,6 @@ static class Settings
             int i = line.IndexOf('='); if (i < 0) continue;
             string k = line.Substring(0, i), v = line.Substring(i + 1);
             if (k == "extra.apps") { ExtraApps = v; continue; }
-            if (k == "ui.accent") { int a; if (int.TryParse(v, out a)) Accent = a; continue; }
             if (k == "ui.animations") { Animations = v != "0"; continue; }
             double sec; if (k.StartsWith("time.") && double.TryParse(v, System.Globalization.NumberStyles.Float, System.Globalization.CultureInfo.InvariantCulture, out sec)) { times[k] = sec; continue; }
             var o = opts.FirstOrDefault(x => x.Key == k); if (o != null && !o.Optional) o.On = v == "1";
@@ -686,7 +685,7 @@ static class Settings
         Directory.CreateDirectory(Dir);
         var lines = opts.Where(o => !o.Optional).Select(o => o.Key + "=" + (o.On ? "1" : "0")).ToList();
         lines.Add("extra.apps=" + ExtraApps);
-        lines.Add("ui.accent=" + Accent); lines.Add("ui.animations=" + (Animations ? "1" : "0"));
+        lines.Add("ui.animations=" + (Animations ? "1" : "0"));
         lines.AddRange(times.Select(p => p.Key + "=" + p.Value.ToString("0.0", System.Globalization.CultureInfo.InvariantCulture)));
         File.WriteAllLines(FilePath, lines);
     }
@@ -794,21 +793,10 @@ static class Theme
         Outline = Color.FromArgb(0x2E, 0x2E, 0x2E), Edge = Color.FromArgb(0x6B, 0x6B, 0x6B) /* text-field border, ~3.5:1 */, Field = Color.FromArgb(0x12, 0x12, 0x12),
         RowHover = Color.FromArgb(0x16, 0x16, 0x16), Tile = Color.FromArgb(0x14, 0x14, 0x14);
 
-    // The one accent (Performance, Delete, work in progress, warnings), in the colour of a real LED panel.
-    // Text on it is white on red and black on amber and green, above 4.5:1 on every shade.
-    public static readonly string[] Accents = { "Red", "Amber", "Green" };
-    static readonly Color[] AccentColors = { Color.FromArgb(0xD7, 0x19, 0x21), Color.FromArgb(0xFF, 0xAA, 0x00), Color.FromArgb(0x2F, 0xD3, 0x6F) };
-    public static Color Signal, Danger, DangerHover, DangerDown, OnSignal;
-    public static int Accent { get; private set; }
-    public static Color AccentColor(int i) { return AccentColors[i]; }
-    public static void SetAccent(int i)
-    {
-        Accent = Math.Max(0, Math.Min(AccentColors.Length - 1, i));
-        Signal = Danger = AccentColors[Accent]; DangerHover = Mix(Signal, Color.Black, 0.11); DangerDown = Mix(Signal, Color.Black, 0.23);
-        OnSignal = Accent == 0 ? Color.White : Color.Black;
-    }
+    // Red is kept for what needs care, in every mode: Delete, errors, a hot CPU. The modes light the panels in their own colours.
+    public static readonly Color Signal = Color.FromArgb(0xD7, 0x19, 0x21),
+        Danger = Color.FromArgb(0xD7, 0x19, 0x21), DangerHover = Color.FromArgb(0xBF, 0x12, 0x19), DangerDown = Color.FromArgb(0xA5, 0x0F, 0x15); // white text on these stays above 4.5:1
     public static Color InkOn(Color c) { return c.R * 0.299 + c.G * 0.587 + c.B * 0.114 > 140 ? Color.Black : Color.White; } // readable mark on a lit colour
-    static Theme() { SetAccent(0); }
 
     public static string Bytes(double b)
     {
@@ -1202,7 +1190,7 @@ class AppForm : Form
 
     public AppForm()
     {
-        Settings.Load(Opts); Theme.SetAccent(Settings.Accent); Motion = Theme.Animate && Settings.Animations;
+        Settings.Load(Opts); Motion = Theme.Animate && Settings.Animations;
         Text = "Nitro"; StartPosition = FormStartPosition.CenterScreen; ClientSize = new Size(W, H);
         FormBorderStyle = FormBorderStyle.FixedSingle; MaximizeBox = false; BackColor = Theme.Ground; ForeColor = Theme.Ink; KeyPreview = true;
         SetStyle(ControlStyles.OptimizedDoubleBuffer | ControlStyles.AllPaintingInWmPaint | ControlStyles.UserPaint | ControlStyles.Opaque, true);
@@ -1473,7 +1461,7 @@ class AppForm : Form
         if (!enabled) fill = style == 2 ? Theme.Ground : Theme.Hair;
         Theme.Fill(g, fill, rr, rr.Height / 2);
         if (style == 2) Theme.Stroke(g, Theme.Fade(Theme.Mix(Theme.Edge, Theme.Ink, h), enabled), 1, RectangleF.Inflate(rr, -0.5f, -0.5f), rr.Height / 2);
-        Color ink = !enabled ? Theme.Muted : style == 1 ? Theme.OnSignal : style == 2 ? Theme.Ink : Theme.Ground;
+        Color ink = !enabled ? Theme.Muted : style == 1 ? Color.White : style == 2 ? Theme.Ink : Theme.Ground;
         Theme.WriteLive(g, text.ToUpperInvariant(), Theme.Button, Rectangle.Round(rr), ink, TextFormatFlags.HorizontalCenter | TextFormatFlags.VerticalCenter);
         Add(id, r, click, enabled);
     }
@@ -1578,8 +1566,6 @@ class HomeView : View
     public void Note(string text, Color c, double now) { if (Running != null) return; Small.Show(text, c, now, 520); restAt = now + 5000; factAt = 0; App.Kick(560); }
     public override void Enter(bool fresh)
     {
-        if (mode == 2 && Running == null) Big.Set(Big.Value, Theme.Signal); // the LED colour may have changed
-        for (int i = 0; i < 3; i++) if (high[i]) meter[i].Set(txt[i], Theme.Signal);
         if (Saved) { Saved = false; Note("SETTINGS SAVED", Theme.Ink, App.Now + 300); } // after the slide back
     }
 
@@ -2134,7 +2120,7 @@ class FilesView : View
     public override bool Wheel(Point p, int delta) { list.By(-delta / 120.0 * 104); return true; }
 }
 
-// Settings: the look first. What Optimize and Clean Storage do is already set up, so it waits folded under Advanced.
+// Settings: general options first. What Optimize and Clean Storage do is already set up, so it waits folded under Advanced.
 // Every change saves at once; there is no Save button.
 class SettingsView : View
 {
@@ -2142,7 +2128,7 @@ class SettingsView : View
     readonly Scroller list = new Scroller { R = new Rectangle(32, 132, 536, AppForm.H - 120 - 132) };
     readonly Rectangle box = new Rectangle(32, AppForm.H - 84, 536, 36);
     string error; bool advanced, reveal;
-    const int RowH = 36, ColourH = 48, HeadH = 40;
+    const int RowH = 36, HeadH = 40;
 
     static string Group(Option o) { return o.Key.StartsWith("mem.") ? "Memory" : o.IsStorage ? "Clean Storage starts with these ticked" : "Background apps"; }
     public static string Plain(string label)
@@ -2168,15 +2154,14 @@ class SettingsView : View
     public override void Paint(Graphics g, double now)
     {
         DotFont.Draw(g, "SETTINGS", 32, 64, 4, Theme.Ink);
-        Theme.Write(g, error ?? "Nitro works as it is. Choose its look here; fine-tune the rest under Advanced.", Theme.Body, new Rectangle(32, 100, 536, 18), error != null ? Theme.Ink : Theme.Muted, TextFormatFlags.EndEllipsis);
-        int adv = 26 + ColourH + RowH; // where the Advanced heading starts
+        Theme.Write(g, error ?? "Nitro works as it is. Fine-tune what it does under Advanced.", Theme.Body, new Rectangle(32, 100, 536, 18), error != null ? Theme.Ink : Theme.Muted, TextFormatFlags.EndEllipsis);
+        int adv = 26 + RowH; // where the Advanced heading starts
         list.Content = adv + HeadH + RowH + (advanced ? items.Sum(it => it is string ? HeadH : RowH) : 0);
         if (reveal) { list.Reveal(adv, adv + list.R.Height); reveal = false; } // opening Advanced brings it to the top
         list.Step(App);
         var s = g.Save(); g.SetClip(list.R);
         int y = 0;
         Head(g, "General", ref y, 26);
-        Colours(g, y); y += ColourH;
         Row(g, "set.motion", "Animations", Settings.Animations, y, Theme.Animate ? null : "OFF IN WINDOWS",
             () => { Settings.Animations = !Settings.Animations; App.Motion = Theme.Animate && Settings.Animations; Save(); });
         y += RowH;
@@ -2222,22 +2207,6 @@ class SettingsView : View
         AppForm.Check(g, new RectangleF(x + 4.5f, sy + 9, 18, 18), on, h, true);
         Theme.Write(g, label, Theme.Body14, new Rectangle(x + 34, sy, w - 38 - (note != null ? 140 : 0), RowH), on ? Theme.Ink : Theme.Muted, TextFormatFlags.VerticalCenter | TextFormatFlags.EndEllipsis);
         if (note != null) Theme.Write(g, note, Theme.Label, new Rectangle(x + w - 148, sy, 140, RowH), Theme.Muted, TextFormatFlags.Right | TextFormatFlags.VerticalCenter);
-    }
-    // LED colour: a lit square of dots per colour; the chosen one glows, the others wait dimmed.
-    void Colours(Graphics g, int y)
-    {
-        if (!list.Visible(y, ColourH)) return;
-        int sy = list.ScreenY(y), x = list.R.X, w = list.Inner;
-        Theme.Write(g, "LED colour", Theme.Body14, new Rectangle(x + 34, sy, 160, ColourH), Theme.Ink, TextFormatFlags.VerticalCenter);
-        for (int i = 0; i < Theme.Accents.Length; i++)
-        {
-            string id = "accent" + i; int cx = x + w - (Theme.Accents.Length - i) * 100, k = i; bool on = Theme.Accent == i;
-            double h = Hover(g, id, cx, sy + 4, 96, ColourH - 8, y, () => { if (Theme.Accent == k) return; Theme.SetAccent(k); Settings.Accent = k; Save(); });
-            double lit = Math.Max(App.Tween(id + ".on", on, 140), 0.4 * h);
-            for (int r = 0; r < 3; r++) for (int c = 0; c < 3; c++)
-                g.DrawImageUnscaled(DotSprite.Level(5, Theme.AccentColor(i), 0.3 + 0.7 * lit), cx + 12 + c * 5, sy + ColourH / 2 - 7 + r * 5);
-            Theme.Write(g, Theme.Accents[i].ToUpperInvariant(), Theme.Label, new Rectangle(cx + 36, sy, 56, ColourH), Theme.Mix(Theme.Muted, Theme.Ink, lit), TextFormatFlags.Left | TextFormatFlags.VerticalCenter);
-        }
     }
     // Opens and closes the Advanced list; a dot chevron points right when closed, down when open.
     void Fold(Graphics g, int y)
@@ -2439,9 +2408,9 @@ static class Program
             Func<Color, double> lum = cc => { Func<int, double> f = v => { double x = v / 255.0; return x <= 0.03928 ? x / 12.92 : Math.Pow((x + 0.055) / 1.055, 2.4); }; return 0.2126 * f(cc.R) + 0.7152 * f(cc.G) + 0.0722 * f(cc.B); };
             Func<Color, Color, double> contrast = (a1, b1) => { double l1 = lum(a1), l2 = lum(b1); return (Math.Max(l1, l2) + 0.05) / (Math.Min(l1, l2) + 0.05); };
             bool readable = true;
-            for (int i = 0; i < Theme.Accents.Length; i++) { Theme.SetAccent(i); readable &= new[] { Theme.Danger, Theme.DangerHover, Theme.DangerDown }.All(x => contrast(Theme.OnSignal, x) >= 4.5) && contrast(Theme.Signal, Theme.Ground) >= 3; }
-            Theme.SetAccent(0);
-            check(readable, "every LED colour keeps button text above 4.5:1 and stands out on black");
+            foreach (var m in PowerModes.All) readable &= contrast(Theme.InkOn(m.Led), m.Led) >= 4.5 && contrast(m.Led, Theme.Ground) >= 3;
+            readable &= new[] { Theme.Danger, Theme.DangerHover, Theme.DangerDown }.All(x => contrast(Color.White, x) >= 4.5);
+            check(readable && PowerModes.All.Select(m => m.Led).Distinct().Count() == 3, "each mode lights in its own colour; marks on it and Delete text stay readable");
             var caches = opts.Where(o => new[] { "disk.chrome", "disk.edge", "disk.brave", "disk.firefox" }.Contains(o.Key)).SelectMany(o => o.Targets).ToList();
             check(caches.All(t => t.Busy != null && new[] { t.Dir }.Concat(t.Also).All(d => new[] { "Cache", "Code Cache", "GPUCache", "cache2" }.Contains(Path.GetFileName(d)))),
                 "browser cleanup reaches only cache folders, never cookies, passwords or history (" + string.Join(", ", caches.Select(t => t.Label)) + ")");
