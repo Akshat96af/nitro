@@ -807,6 +807,7 @@ static class Theme
         Signal = Danger = AccentColors[Accent]; DangerHover = Mix(Signal, Color.Black, 0.11); DangerDown = Mix(Signal, Color.Black, 0.23);
         OnSignal = Accent == 0 ? Color.White : Color.Black;
     }
+    public static Color InkOn(Color c) { return c.R * 0.299 + c.G * 0.587 + c.B * 0.114 > 140 ? Color.Black : Color.White; } // readable mark on a lit colour
     static Theme() { SetAccent(0); }
 
     public static string Bytes(double b)
@@ -1687,13 +1688,14 @@ class HomeView : View
         if (counting && (!App.Motion || now >= Math.Max(countFrom[2], introAt + 840) + 380)) counting = false; // the last meter has landed; a later reading wipes in on its own
     }
 
+    Color Led { get { return mode >= 0 ? PowerModes.All[mode].Led : Theme.Ink; } } // the panels light in the mode's colour; your own plan stays white
     void ShowMode(string active, double start, double ms)
     {
         string guid = PowerModes.ParseGuid(active);
         mode = Array.FindIndex(PowerModes.All, m => m.Guid == guid);
         string name = DotFont.Clean(mode >= 0 ? PowerModes.All[mode].Name : PowerModes.ParseName(active).Split(' ')[0]);
         if (name.Length > Big.MaxChars) name = name.Substring(0, Big.MaxChars);
-        Big.Show(name, mode >= 0 && PowerModes.All[mode].Name == "Performance" ? Theme.Signal : Theme.Ink, start, ms);
+        Big.Show(name, Led, start, ms);
     }
 
     // Once a second: read the meters, keep the fact line current (the next fact every 4 s), and now and then a glint runs across the mode name.
@@ -1724,7 +1726,7 @@ class HomeView : View
         if (Running != null)
         {
             var j = Running; double f = j.Frac;
-            Big.Progress(f, f >= 0 ? (int)Math.Round(f * 100) + "%" : "", Theme.Ink);
+            Big.Progress(f, f >= 0 ? (int)Math.Round(f * 100) + "%" : "", Led);
             string step = Short(j.Step); if (step.Length > 0) Small.Show(step, Theme.Ink, now, 380); // each new step decodes in, like a log line
             Caption = j.Step + "  \u00B7  " + Eta(j, now - j.Started);
         }
@@ -1756,7 +1758,7 @@ class HomeView : View
             string id = "mode" + i; var seg = new RectangleF((float)(32 + i * Seg), TrackY, (float)Seg, TrackH);
             bool switching = Running != null && Running.Key == "mode." + PowerModes.All[i].Name.ToLowerInvariant();
             double h = App.Tween(id, App.IsHover(id) && enabled && i != mode, 90), on = App.Tween(id + ".on", i == mode, 160);
-            Color lit = i == 2 ? Theme.Signal : Theme.Ink;
+            Color lit = PowerModes.All[i].Led;
             double pulse = switching ? 0.6 + 0.4 * Math.Sin(now / 220) : 1; if (switching) App.More();
             int x0 = (int)(32 + i * Seg + Seg / 2 - 22), y0 = TrackY + 8; // 9 x 9 dots at pitch 5
             for (int r = 0; r < 9; r++)
@@ -1784,10 +1786,10 @@ class HomeView : View
         DotFont.Draw(g, title, 32, y + top, 4, Theme.Fade(Theme.Ink, enabled || busy));
         Theme.Write(g, sub, Theme.Body, new Rectangle(32, y + top + 36, 440, 18), Theme.Fade(Theme.Muted, enabled || busy), TextFormatFlags.EndEllipsis);
         float r = (float)(22 * (1 + 0.05 * h - 0.07 * d)), cx = 546, cy = y + RowH / 2f;
-        Color fill = busy ? Theme.Mix(Theme.DangerDown, Theme.Signal, 0.5 + 0.5 * Math.Sin(now / 260)) : !enabled ? Theme.Fade(Theme.Ink, false) : Theme.Mix(Theme.Ink, Color.White, h);
+        Color fill = busy ? Theme.Mix(Theme.Mix(Led, Color.Black, 0.23), Led, 0.5 + 0.5 * Math.Sin(now / 260)) : !enabled ? Theme.Fade(Theme.Ink, false) : Theme.Mix(Theme.Ink, Color.White, h);
         if (busy) App.More();
         using (var b = new SolidBrush(fill)) g.FillEllipse(b, cx - r, cy - r, 2 * r, 2 * r);
-        using (var p = new Pen(busy ? Theme.OnSignal : Theme.Ground, 2f) { StartCap = LineCap.Round, EndCap = LineCap.Round, LineJoin = LineJoin.Round })
+        using (var p = new Pen(busy ? Theme.InkOn(Led) : Theme.Ground, 2f) { StartCap = LineCap.Round, EndCap = LineCap.Round, LineJoin = LineJoin.Round })
         {
             float ax = cx + (float)(2 * h);
             g.DrawLine(p, ax - 7, cy, ax + 7, cy);
