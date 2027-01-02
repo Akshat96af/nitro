@@ -1767,7 +1767,8 @@ class HomeView : View
                     if (Glyph[i][r][c] != '1') continue; // no grid behind: the shape alone reads at this size
                     double q = Math.Max(0, Math.Min(1, on * 1.6 - 0.6 * Dots.Noise(c + 9 * i, r))); // each dot lights at its own moment
                     double v = (0.36 + 0.3 * h) * (1 - q) + q * pulse;
-                    g.DrawImageUnscaled(DotSprite.Level(5, enabled || switching ? lit : Theme.Fade(lit, false), v), x0 + c * 5, y0 + r * 5);
+                    Color dc = Theme.Mix(Theme.Ink, lit, Math.Round(q * 8) / 8); // grey until chosen, then the mode's colour
+                    g.DrawImageUnscaled(DotSprite.Level(5, enabled || switching ? dc : Theme.Fade(dc, false), v), x0 + c * 5, y0 + r * 5);
                 }
             Color label = Theme.Mix(Theme.Muted, Theme.Ink, Math.Max(on, h));
             Theme.Write(g, PowerModes.All[i].Name.ToUpperInvariant(), Theme.Label, new Rectangle((int)seg.X, TrackY + 64, (int)Seg, 16), Theme.Fade(label, enabled || switching), TextFormatFlags.HorizontalCenter);
