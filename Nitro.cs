@@ -2442,6 +2442,10 @@ static class Program
 
             var opts = Tasks.All();
             check(opts.Select(o => o.Key).Distinct().Count() == opts.Count, "option keys unique");
+            var ro = Tasks.All(); foreach (var o in ro) o.On = !o.On;
+            Settings.Animations = false; Settings.Fahrenheit = true; Settings.ExtraApps = "discord";
+            Settings.Reset(ro); // in memory only: the settings file is not touched
+            check(ro.Where(o => !o.Optional).All(o => o.On == o.Default) && Settings.Animations && !Settings.Fahrenheit && Settings.ExtraApps == "", "reset brings every setting back to how Nitro ships");
             check(opts.Where(o => o.IsStorage).All(o => o.Targets.Count > 0 && o.Targets.All(t => t.Owner == o)), "every storage option lists its places");
             var dl = opts.FirstOrDefault(o => o.Key == "disk.downloads");
             check(dl != null && !dl.On && dl.Optional && dl.Targets.All(t => t.AllowDownloads), "Downloads is an optional place, off by default");
