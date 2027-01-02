@@ -2215,12 +2215,11 @@ class SettingsView : View
         int sy = list.ScreenY(y), x = list.R.X, w = list.Inner, cy = sy + RowH / 2;
         double h = Hover(g, "advanced", x, sy, w, RowH, y, () => { advanced = !advanced; reveal = advanced; App.Kick(); });
         Color c = Theme.Mix(Theme.Muted, Theme.Ink, h); var dot = DotSprite.Get(3, c);
-        int on = App.Opts.Count(o => !o.Optional && o.On), n = App.Opts.Count(o => !o.Optional);
         for (int i = 0; i < 3; i++)
             if (advanced) { g.DrawImageUnscaled(dot, x + 7 + i * 3, cy - 3 + i * 3); g.DrawImageUnscaled(dot, x + 19 - i * 3, cy - 3 + i * 3); }
             else { g.DrawImageUnscaled(dot, x + 10 + i * 3, cy - 7 + i * 3); g.DrawImageUnscaled(dot, x + 10 + i * 3, cy + 5 - i * 3); }
-        Theme.Write(g, "What Optimize and Clean Storage do", Theme.Body14, new Rectangle(x + 34, sy, w - 180, RowH), Theme.Ink, TextFormatFlags.VerticalCenter | TextFormatFlags.EndEllipsis);
-        Theme.Write(g, advanced ? "HIDE" : on == n ? "ALL ON" : on + " OF " + n + " ON", Theme.Label, new Rectangle(x + w - 148, sy, 140, RowH), c, TextFormatFlags.Right | TextFormatFlags.VerticalCenter);
+        Theme.Write(g, "Additional settings", Theme.Body14, new Rectangle(x + 34, sy, w - 180, RowH), Theme.Ink, TextFormatFlags.VerticalCenter | TextFormatFlags.EndEllipsis);
+        Theme.Write(g, advanced ? "HIDE" : "SHOW", Theme.Label, new Rectangle(x + w - 148, sy, 140, RowH), c, TextFormatFlags.Right | TextFormatFlags.VerticalCenter);
     }
     public override bool Wheel(Point p, int delta) { if (!list.R.Contains(p)) return false; list.By(-delta / 120.0 * 108); return true; }
 }
